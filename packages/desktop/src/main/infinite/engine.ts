@@ -29,6 +29,7 @@ import {
 } from "../../shared/infinite"
 import { ProxyPool } from "./proxies"
 import { providerProbe, type ProviderConfig } from "./provider"
+import { cycleIdentity } from "./identity"
 import { probe, type Trace } from "./trace"
 import { Tor } from "./tor"
 import { sleep, Warp } from "./warp"
@@ -41,6 +42,13 @@ const HISTORY_LIMIT = 40
 const RECENT_EXITS = 8
 /** A reconnect that has not answered by now is left running; the next request still lands. */
 const RESUME_TIMEOUT_MS = 20_000
+
+/** One limit event may spend this many identity cycles before the engine parks until the next one. */
+const CYCLES_PER_EVENT = 6
+/** When every cycle came back limited, the engine re-probes on this cadence until one clears. */
+const REPROBE_INTERVAL_MS = 60_000
+/** Re-probes stop after this many; the daily reset arrives well inside the window. */
+const REPROBE_MAX = 480
 
 /** Limit wording that describes the network rather than the account. */
 const LIMIT_PATTERNS: readonly RegExp[] = [
@@ -129,6 +137,12 @@ export class InfiniteEngine extends EventEmitter {
   #exits: string[] = []
   #rotating: Promise<RotateResult> | null = null
   #recentHits = new Map<string, number>()
+  /** Identity cycles spent on the current limit event; the next event resets it. */
+  #cycles = 0
+  #cycleWindow = 0
+  #cycling: Promise<void> | null = null
+  #reprobe: ReturnType<typeof setInterval> | null = null
+  #reprobes = 0
   #disposed = false
 
   get settings() {
@@ -640,12 +654,141 @@ export class InfiniteEngine extends EventEmitter {
     if (!this.#armed || !this.#settings.autoRecover) return
 
     this.#recoveries += 1
-    // Newer than the failure the renderer saw: the session reads this timestamp to decide
-    // that the exit it lost is paid for again and the turn may keep going without a click.
-    this.#lastRecovery = { at: now, reason: this.#watch }
     this.#save()
     this.#emit()
+
+    if (quota) {
+      // A quota line names an identity-shaped allowance: the provider counts it against
+      // the client fingerprint, which rides every exit, so the recovery is cycle
+      // identity, rotate, restart the sidecar — and only then let the session continue.
+      this.#cycles = 0
+      void this.#cycleRecover().catch(() => undefined)
+      return
+    }
+
+    // A network-shaped limit (429 on the route itself) clears with a new exit alone.
     void this.rotate().catch(() => undefined)
+  }
+
+  /**
+   * Full free-lane recovery: fresh identity, fresh exit, sidecar restarted on both, and
+   * only then the recovery timestamp the session waits for. Sequential on purpose — the
+   * sidecar must come up holding the new fingerprint before a continue can be sent.
+   */
+  async #cycleRecover(): Promise<void> {
+    if (this.#cycling) return this.#cycling
+    this.#cycling = this.#cycle().finally(() => {
+      this.#cycling = null
+    })
+    return this.#cycling
+  }
+
+  async #cycle(): Promise<void> {
+    const now = Date.now()
+    if (now - this.#cycleWindow > 3_600_000) {
+      this.#cycleWindow = now
+      this.#cycles = 0
+    }
+    if (this.#cycles >= CYCLES_PER_EVENT) {
+      // This identity keeps coming back limited: park on the re-probe cadence until one
+      // clears — the daily reset lands inside the window — instead of churning
+      // registrations nonstop.
+      this.#parkReprobe()
+      return
+    }
+
+    this.#cycles += 1
+    cycledIdentity = cycleIdentity() > 0
+
+    const rotated = await this.rotate()
+    if (!rotated.ok && this.#settings.verifyProvider && this.#settings.providerEndpoint) {
+      // The hunt already tried every lane it had; sit on the re-probe until the pool or
+      // the allowance turns over.
+      this.#parkReprobe()
+      return
+    }
+
+    // The sidecar cached the old fingerprint per process; a restart is what puts the
+    // fresh identity and the new exit under the next request.
+    await this.#restart(RESUME_TIMEOUT_MS)
+
+    this.#lastRecovery = { at: Date.now(), reason: this.#watch || "identity cycled" }
+    this.#lastError = ""
+    this.#save()
+    this.#emit()
+  }
+
+  /**
+   * Re-probe the provider through the current route on a fixed cadence. When a probe
+   * finally clears — the allowance reset, or the pool turned over — the recovery is
+   * published and the session keeps going on its own.
+   */
+  #parkReprobe() {
+    if (this.#reprobe || this.#disposed) return
+    this.#reprobes = 0
+    this.#reprobe = setInterval(() => {
+      void this.#reprobeOnce()
+    }, REPROBE_INTERVAL_MS)
+    this.#reprobe.unref?.()
+  }
+
+  async #reprobeOnce() {
+    if (this.#disposed) return this.#stopReprobe()
+    this.#reprobes += 1
+    if (this.#reprobes > REPROBE_MAX) return this.#stopReprobe()
+
+    if (cycledIdentity) cycleIdentity()
+
+    const outcome = await this.#providerCheck()
+    if (outcome === "ok") {
+      await this.#restart(RESUME_TIMEOUT_MS).catch(() => undefined)
+      this.#lastRecovery = { at: Date.now(), reason: "provider accepts again" }
+      this.#lastError = ""
+      this.#stopReprobe()
+      this.#save()
+      this.#emit()
+      return
+    }
+
+    if (outcome === "limited") void this.rotate().catch(() => undefined)
+  }
+
+  #stopReprobe() {
+    if (this.#reprobe) clearInterval(this.#reprobe)
+    this.#reprobe = null
+  }
+
+  /** The provider's verdict on the current route, or null when verification is off. */
+  async #providerCheck(): Promise<"ok" | "limited" | "unknown" | null> {
+    if (!this.#settings.verifyProvider || !this.#settings.providerEndpoint) return null
+    const config: ProviderConfig = {
+      endpoint: this.#settings.providerEndpoint,
+      key: this.#settings.providerKey,
+      model: this.#settings.providerModel,
+    }
+    const verdict = await providerProbe(config, this.#endpoint, {
+      timeoutMs: this.#settings.probeTimeoutMs,
+      model: this.#settings.providerModel,
+      key: this.#settings.providerKey,
+    })
+    this.#provider = verdict
+    return verdict.status
+  }
+
+  /** Restart the sidecar, bounded; resolves even when the reconnect sticks. */
+  async #restart(timeoutMs: number): Promise<void> {
+    const restart = this.#hooks.restartSidecar
+    if (!restart) return
+
+    const timeout = new Promise<never>((_, reject) => {
+      const timer = setTimeout(() => reject(new Error(`no answer in ${Math.round(timeoutMs / 1000)}s`)), timeoutMs)
+      timer.unref?.()
+    })
+
+    await Promise.race([restart(), timeout]).catch((error) => {
+      this.#lastError = `recovery ok, resume failed: ${message(error)}`
+      this.#emit()
+    })
   }
 
   /** Record the latest limit line without pushing a snapshot per repeated line. */
@@ -758,6 +901,7 @@ export class InfiniteEngine extends EventEmitter {
 
   async dispose() {
     this.#disposed = true
+    this.#stopReprobe()
     await this.tor.stop().catch(() => undefined)
     this.removeAllListeners()
   }
@@ -833,6 +977,9 @@ export function applyEndpoint(endpoint: string) {
 }
 
 let lastEndpoint = ""
+
+/** True once the free lane's identity has been cycled at least once this session. */
+let cycledIdentity = false
 
 export function currentEndpoint() {
   return lastEndpoint
