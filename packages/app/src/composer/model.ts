@@ -6,6 +6,7 @@ import { createComponent, createEffect, createMemo, on, onCleanup } from "solid-
 import { Predicate } from "effect"
 import type { ComposerSuggestion } from "./types"
 import { createComposerEditor, type ComposerEditorModel } from "./editor/interaction"
+import { createSkillDetection } from "./skills"
 import { selectionFromLines, type SelectedLineRange, useFile } from "@/workspaces/files/model"
 import { useComments } from "@/composer/comments"
 import { useCommand } from "@/shell/commands/command"
@@ -201,6 +202,40 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
 
   const skills = createMemo(() => data.location.skill.list({ directory: sdk().directory }) ?? [])
 
+  // The draft drives detection; the server ranks against the catalog and the project's own files.
+  const detected = createSkillDetection({
+    text: () =>
+      prompt
+        .current()
+        .filter((part) => part.type === "text")
+        .map((part) => part.content)
+        .join("\n"),
+    directory: () => sdk().directory,
+    request: ({ text, directory }, options) =>
+      serverSDK.api.skill.detect({ location: { directory }, text, limit: 6 }, options),
+  })
+
+  const detectedIDs = createMemo(() => new Set(detected.detections().map((skill) => skill.id)))
+
+  const skillSuggestion = (skill: {
+    id: string
+    name: string
+    description?: string
+  }): ComposerSuggestion => ({
+    id: `skill:${skill.id}`,
+    kind: "skill" as const,
+    label: `@${skill.id}`,
+    description: skill.description,
+    mention: {
+      type: "skill" as const,
+      id: Skill.ID.make(skill.id),
+      name: Skill.Name.make(skill.name),
+      content: `@${skill.id}`,
+      start: 0,
+      end: 0,
+    },
+  })
+
   const sessions = createServerSessionEntries({
     server: server.key,
     known: createKnownServerSessions(() => server.ctx),
@@ -225,20 +260,17 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
 
   const context = createMemo<ComposerSuggestion[]>(() => [
     ...references(),
-    ...skills().map((skill) => ({
-      id: `skill:${skill.id}`,
-      kind: "skill" as const,
-      label: `@${skill.id}`,
-      description: skill.description,
-      mention: {
-        type: "skill" as const,
-        id: Skill.ID.make(skill.id),
-        name: Skill.Name.make(skill.name),
-        content: `@${skill.id}`,
-        start: 0,
-        end: 0,
-      },
-    })),
+    // Detected skills lead the list; the catalog follows with them removed so no entry appears twice.
+    ...detected.detections().map((skill) =>
+      skillSuggestion({
+        id: skill.id,
+        name: skill.name,
+        description: skill.reasons.length > 0 ? `${skill.description} — ${skill.reasons.join(", ")}` : skill.description,
+      }),
+    ),
+    ...skills()
+      .filter((skill) => !detectedIDs().has(skill.id))
+      .map((skill) => skillSuggestion(skill)),
     ...adapter
       .controls()
       .agents.available.filter((agent) => !agent.hidden && agent.mode !== "primary")

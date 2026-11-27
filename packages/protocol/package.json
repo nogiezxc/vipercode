@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@opencode/schema": "workspace:*",
+    "@opencode/skills": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

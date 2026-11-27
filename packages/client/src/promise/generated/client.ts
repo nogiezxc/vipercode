@@ -207,6 +207,8 @@ import type {
   CommandListOutput,
   SkillListInput,
   SkillListOutput,
+  SkillDetectInput,
+  SkillDetectOutput,
   RpcCallInput,
   RpcCallOutput,
   EventSubscribeInput,
@@ -2256,6 +2258,19 @@ export function make(options: ClientOptions) {
             method: "GET",
             path: `/api/skill`,
             query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401, 404],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      detect: (input: SkillDetectInput, requestOptions?: RequestOptions) =>
+        request<SkillDetectOutput>(
+          {
+            method: "POST",
+            path: `/api/skill/detect`,
+            query: { location: input["location"] },
+            body: { text: input["text"], limit: input["limit"], selected: input["selected"] },
             successStatus: 200,
             declaredStatuses: [400, 401, 404],
             empty: false,

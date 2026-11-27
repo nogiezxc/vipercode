@@ -209,6 +209,8 @@ import type {
   CommandListOutput,
   SkillListInput,
   SkillListOutput,
+  SkillDetectInput,
+  SkillDetectOutput,
   RpcCallInput,
   RpcCallOutput,
   EventSubscribeInput,
@@ -1402,7 +1404,20 @@ const EndpointSkillList = (raw: RawClient["server.skill"]) => (input?: SkillList
     raw["skill.list"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
   )
 
-const adaptGroupSkill = (raw: RawClient["server.skill"]) => ({ list: EndpointSkillList(raw) })
+const EndpointSkillDetect = (raw: RawClient["server.skill"]) => (input: SkillDetectInput) =>
+  preserveEffect<SkillDetectOutput>()(
+    raw["skill.detect"]({
+      query: { location: input["location"] },
+      payload: { text: input["text"], limit: input["limit"], selected: input["selected"] },
+    }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
+const adaptGroupSkill = (raw: RawClient["server.skill"]) => ({
+  list: EndpointSkillList(raw),
+  detect: EndpointSkillDetect(raw),
+})
 
 const EndpointRpcCall = (raw: RawClient["server.rpc"]) => (input: RpcCallInput) =>
   preserveEffect<RpcCallOutput>()(

@@ -4323,6 +4323,26 @@ export type SkillListInput = { readonly location?: { readonly directory?: string
 
 export type SkillListOutput = { location: LocationPublicRef; data: Array<SkillInfo> }
 
+export type SkillDetectInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly text: string
+  readonly limit?: number | undefined
+  readonly selected?: Array<string> | undefined
+}
+
+export type SkillDetectOutput = {
+  location: LocationPublicRef
+  data: Array<{
+    readonly id: string
+    readonly name: string
+    readonly department: string
+    readonly description: string
+    readonly score: number
+    readonly reasons: Array<string>
+    readonly selected: boolean
+  }>
+}
+
 export type RpcCallInput = {
   readonly rpcID: string
   readonly method: string
