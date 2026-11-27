@@ -87,6 +87,8 @@ const source = {
   "ui.sessionTurn.retry.geminiHot": "gemini is way too hot right now",
   "ui.sessionTurn.freeLimit.title": "You've used today's free messages.",
   "ui.sessionTurn.freeLimit.lineReset": "You've used today's free messages. They reset at {{time}}.",
+  "ui.sessionTurn.freeLimit.autoContinue":
+    "Free limit hit — Vipercode rotates a fresh WARP IP on its own and continues this session automatically. No manual continue needed.",
   "ui.sessionTurn.budgetLimit.all":
     "Workspace budget reached · paid models paused until {{time}} · free models still work",
   "ui.sessionTurn.budgetLimit.allUntilReset":

@@ -19,9 +19,9 @@ function stage(userData: string, version: string) {
 }
 
 describe("channelFor", () => {
-  test("prod follows latest, beta follows minor, dev and local stay bundled", () => {
-    expect(channelFor("prod")).toBe("latest")
-    expect(channelFor("beta")).toBe("minor")
+  test("every channel stays bundled: Vipercode ships pinned engines only", () => {
+    expect(channelFor("prod")).toBe("bundled")
+    expect(channelFor("beta")).toBe("bundled")
     expect(channelFor("dev")).toBe("bundled")
     expect(channelFor("local")).toBe("bundled")
   })

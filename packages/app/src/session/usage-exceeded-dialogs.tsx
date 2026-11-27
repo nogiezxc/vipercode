@@ -10,6 +10,7 @@ import { DialogUsageExceeded } from "@/providers/connect/usage-exceeded"
 import { GoUpsellHero } from "@/providers/connect/go-upsell-hero"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
 import { BRAND } from "@/runtime/brand"
+import { usePlatform } from "@/runtime/platform/platform"
 
 const GO_UPSELL_FREE_TIER_LAST_SEEN_AT = "go_upsell_last_seen_at"
 
@@ -60,6 +61,16 @@ export function useUsageExceededDialogs(input?: {
   const local = useLocal()
   const { params } = useSessionLayout()
   const { t, locale } = useI18n()
+  const platform = usePlatform()
+
+  // The engine that recovers by itself owns the limit: while it is armed and watching,
+  // the session keeps going on its own, so the upsell must not steal the turn mid-recovery.
+  const autoContinue = () => {
+    const state = platform.egress?.state()
+    const settings = platform.egress?.settings()
+
+    return !!(state?.armed && settings?.autoRecover && settings?.watchLimits && settings?.quotaRotates)
+  }
 
   const [goUpsellState, setGoUpsellState, goUpsellInit, goUpsellReady] = persisted(
     Persist.global("go-upsell"),
@@ -131,6 +142,10 @@ export function useUsageExceededDialogs(input?: {
     sdk().event.on("session.step.failed", (evt) => {
       if (evt.data.sessionID !== params.id || dialog.active) return
       const error = evt.data.error
+
+      if (error.type === "provider.free-limit" || error.type === "provider.go-limit") {
+        if (autoContinue()) return
+      }
 
       if (error.type === "provider.free-limit") return whenGoUpsellReady(showFreeLimitDialog, evt)
 

@@ -1322,6 +1322,10 @@ export function createSessionTimelineRowRenderer(input: {
 
       if (kind !== "free-limit" && kind !== "go-limit") return
 
+      // The free allowance is the lane the engine recovers on its own: the row says so
+      // instead of parking the turn behind a reset clock the user would watch.
+      if (kind === "free-limit") return i18n.t("ui.sessionTurn.freeLimit.autoContinue")
+
       const keys =
         kind === "go-limit"
           ? ({ title: "ui.sessionTurn.goLimit.title", lineReset: "ui.sessionTurn.goLimit.lineReset" } as const)

@@ -85,6 +85,7 @@ const NOISE_PATTERNS: readonly RegExp[] = [
 const QUOTA_PATTERNS: readonly RegExp[] = [
   /free usage limit/i,
   /freeusagelimiterror/i,
+  /today's free messages/i,
   /quota (?:exceeded|exhausted|reached)/i,
   /usage limit/i,
   /out of (?:credits|requests)/i,
@@ -767,7 +768,19 @@ export class InfiniteEngine extends EventEmitter {
       return
     }
 
-    if (outcome === "limited") void this.rotate().catch(() => undefined)
+    // A parked round with verification off, or one the probe could not answer, has no
+    // verdict to wait on: the session is the only test left. Rotate for a fresh exit,
+    // restart the sidecar on it, and publish the recovery — an unanswered round must
+    // not park the session forever.
+    const rotated = await this.rotate().catch(() => null)
+    if (!rotated?.ok) return
+
+    await this.#restart(RESUME_TIMEOUT_MS).catch(() => undefined)
+    this.#lastRecovery = { at: Date.now(), reason: this.#watch || "re-probe cycled the exit" }
+    this.#lastError = ""
+    this.#stopReprobe()
+    this.#save()
+    this.#emit()
   }
 
   #stopReprobe() {

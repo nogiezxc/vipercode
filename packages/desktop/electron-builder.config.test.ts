@@ -13,15 +13,18 @@ import { CLI_BINARIES, nodePtyPackage } from "./script/utils"
 const { FileMatcher } = createRequire(import.meta.resolve("electron-builder"))("app-builder-lib/out/fileMatcher")
 
 const channels = [
-  { channel: "dev", appId: "ai.opencode.desktop.dev", feed: "dev" },
-  { channel: "beta", appId: "ai.opencode.desktop.beta", feed: "beta" },
-  { channel: "prod", appId: "ai.opencode.desktop", feed: "latest" },
+  { channel: "dev", appId: "ai.vipercode.desktop.dev", feed: "dev" },
+  { channel: "beta", appId: "ai.vipercode.desktop.beta", feed: "beta" },
+  { channel: "prod", appId: "ai.vipercode.desktop", feed: "latest" },
 ] as const
 
 function load(channel: string, target?: string): Configuration {
   const previous = process.env.OPENCODE_CHANNEL
   const previousTarget = process.env.OPENCODE_TARGET
+  const previousRepo = process.env.VIPERCODE_UPDATE_REPO
   process.env.OPENCODE_CHANNEL = channel
+  // The feed is opt-in by repo; the default configuration ships without one.
+  delete process.env.VIPERCODE_UPDATE_REPO
 
   if (target !== undefined) process.env.OPENCODE_TARGET = target
   else delete process.env.OPENCODE_TARGET
@@ -35,6 +38,8 @@ function load(channel: string, target?: string): Configuration {
     if (previous !== undefined) process.env.OPENCODE_CHANNEL = previous
 
     if (previousTarget !== undefined) process.env.OPENCODE_TARGET = previousTarget
+
+    if (previousRepo !== undefined) process.env.VIPERCODE_UPDATE_REPO = previousRepo
   }
 }
 
@@ -47,15 +52,11 @@ function trimFilter(dir: string, config: Configuration) {
   ]).createFilter()
 }
 
-test.each(channels)("channel identity for $channel", ({ channel, appId, feed }) => {
+test.each(channels)("channel identity for $channel", ({ channel, appId }) => {
   const config = load(channel)
   expect(config.appId).toBe(appId)
-  // Every published channel updates from its own feed on the update service.
-  expect(config.publish).toEqual({
-    provider: "generic",
-    url: `https://opencode.ai/update/api/${feed}/desktop/opencode/`,
-    channel: "latest",
-  })
+  // The fork ships without a feed: auto-update is opt-in by VIPERCODE_UPDATE_REPO.
+  expect(config.publish).toBeNull()
   expect(config.extraMetadata?.desktopName).toBe(`${appId}.desktop`)
   // The executable must never end in `.desktop`: libappimage resolves the
   // AppImage's desktop entry by globbing `*.desktop`, and an ELF matching
@@ -70,7 +71,7 @@ test.each(channels)("channel identity for $channel", ({ channel, appId, feed }) 
   for (const fpm of [config.deb?.fpm, config.rpm?.fpm]) {
     expect(fpm).toContainEqual(expect.stringContaining(`/usr/share/metainfo/${appId}.metainfo.xml`))
     expect(
-      fpm?.some((entry) => entry.endsWith("opencode-desktop.desktop=/usr/share/applications/opencode-desktop.desktop")),
+      fpm?.some((entry) => entry.endsWith("vipercode-desktop.desktop=/usr/share/applications/vipercode-desktop.desktop")),
     ).toBe(channel === "prod")
   }
 
@@ -81,16 +82,18 @@ test.each(channels)("channel identity for $channel", ({ channel, appId, feed }) 
 })
 
 test("legacy Linux launcher stays hidden", async () => {
-  const desktop = await Bun.file(path.join(import.meta.dirname, "resources/linux/opencode-desktop.desktop")).text()
-  expect(desktop).toContain("Exec=/opt/OpenCode/ai.opencode %U")
-  expect(desktop).toContain("Icon=ai.opencode")
-  expect(desktop).toContain("StartupWMClass=ai.opencode.desktop")
+  const desktop = await Bun.file(path.join(import.meta.dirname, "resources/linux/vipercode-desktop.desktop")).text()
+  expect(desktop).toContain("Exec=/opt/vipercode/ai.vipercode.desktop %U")
+  expect(desktop).toContain("Icon=ai.vipercode.desktop")
+  expect(desktop).toContain("StartupWMClass=ai.vipercode.desktop")
   expect(desktop).toContain("NoDisplay=true")
 })
 
 test.each(channels)("macOS bundle for $channel", ({ channel }) => {
   const config = load(channel)
-  expect(config.mac?.icon).toBe(channel === "prod" ? "resources/icons/icon.icon" : "resources/icons/icon.icns")
+  // The actool-compiled Assets.car only exists on an arm64 build host; x64 keeps the ICNS.
+  const composerIcon = process.arch === "arm64" && channel === "prod"
+  expect(config.mac?.icon).toBe(composerIcon ? "resources/icons/icon.icon" : "resources/icons/icon.icns")
   expect(config.dmg?.icon).toBe(channel === "prod" ? "resources/icons/icon.icns" : undefined)
   // The prod override must keep the rest of the shared macOS settings.
   expect(config.mac?.target).toEqual(["dmg", "zip"])
@@ -127,6 +130,9 @@ test("shared packaging defaults", async () => {
   expect(config.files).toContain("!resources/opencode-cli*")
   expect(config.extraResources).toEqual([
     { from: "resources/", to: "", filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"] },
+    // Inert local preset data. Empty by default; entries are user-supplied.
+    { from: "../../presets.json", to: "presets.json" },
+    { from: "../../community-presets.json", to: "community-presets.json" },
   ])
 })
 
