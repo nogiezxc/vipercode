@@ -7,7 +7,7 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from
 import { usePlatform } from "@/runtime/platform/platform"
 import {
   infiniteDefaults,
-  infiniteLanes,
+  infiniteUiLanes,
   laneLabel,
   phaseLabel,
   type InfiniteLane,
@@ -200,7 +200,7 @@ export function EgressPanel() {
           </header>
 
           <div data-slot="egress-cards">
-            <For each={infiniteLanes}>
+            <For each={infiniteUiLanes}>
               {(lane) => {
                 const entry = () => state()?.health.find((item: { lane: InfiniteLane }) => item.lane === lane)
                 const active = () => state()?.lane === lane
@@ -364,27 +364,15 @@ export function EgressPanel() {
             </label>
 
             <label data-slot="egress-field" data-wide="">
-              <span>Pinned proxy</span>
-              <input
-                type="text"
-                spellcheck={false}
-                placeholder="http://host:port — leave empty to pick from the pool"
-                value={draft().pinnedProxy}
-                onInput={(event) => patch({ pinnedProxy: event.currentTarget.value })}
-              />
-              <em>used by the proxy lane only</em>
-            </label>
-
-            <label data-slot="egress-field" data-wide="">
               <span>Provider endpoint</span>
               <input
                 type="text"
                 spellcheck={false}
-                placeholder="https://your-provider.example.com/v1/chat/completions"
+                placeholder="https://text.pollinations.ai/openai/chat/completions"
                 value={draft().providerEndpoint}
                 onInput={(event) => patch({ providerEndpoint: event.currentTarget.value })}
               />
-              <em>verification target — empty disables the provider check</em>
+              <em>one token per rotation — the built-in gateway needs no key</em>
             </label>
 
             <label data-slot="egress-field" data-wide="">
@@ -392,11 +380,11 @@ export function EgressPanel() {
               <input
                 type="text"
                 spellcheck={false}
-                placeholder="no model selected"
+                placeholder="openai"
                 value={draft().providerModel}
                 onInput={(event) => patch({ providerModel: event.currentTarget.value })}
               />
-              <em>the model the verification spends one token on</em>
+              <em>the model the verification spends one token on — openai is keyless</em>
             </label>
 
             <label data-slot="egress-field" data-wide="">

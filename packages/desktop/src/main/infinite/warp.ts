@@ -212,8 +212,11 @@ export class Warp {
    * the daemon's own GC is not synchronous.
    */
   async #register(): Promise<string> {
-    // No explicit disconnect: registration delete drops the tunnel with it, so this is
-    // one fewer daemon round-trip on every rotation.
+    // The tunnel owns the exit address, not the registration: three registrations in a row
+    // were served the same IP while the connection stayed up. Dropping the tunnel is the only
+    // step that actually moves the address, so a rotation starts there.
+    await this.#cli(["disconnect"], CONTROL_TIMEOUT_MS)
+
     const removed = await this.#cli(["registration", "delete"], CONTROL_TIMEOUT_MS)
     if (removed.code !== 0 && !/missing registration/i.test(removed.stderr)) {
       return firstLine(removed.stderr) || `registration delete exited ${removed.code}`
@@ -231,6 +234,10 @@ export class Warp {
         ? `registration new timed out after ${Math.round(REGISTER_TIMEOUT_MS / 1000)}s`
         : firstLine(registered.stderr) || `registration new exited ${registered.code}`
     }
+
+    // Bring the tunnel back up on the new registration; the proxy is re-armed afterwards
+    // because re-registration clears proxy mode.
+    await this.#cli(["connect"], CONNECT_TIMEOUT_MS)
 
     return ""
   }

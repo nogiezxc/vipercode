@@ -2028,8 +2028,29 @@ export type SkillListInput = { readonly location?: { readonly directory?: string
 export type SkillListOutput = { readonly location: Location.PublicRef; readonly data: ReadonlyArray<Skill.Info> }
 export type SkillListOperation<E = never> = (input?: SkillListInput) => Effect.Effect<SkillListOutput, E>
 
+export type SkillDetectInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly text: string
+  readonly limit?: number | undefined
+  readonly selected?: ReadonlyArray<string> | undefined
+}
+export type SkillDetectOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ReadonlyArray<{
+    readonly id: string
+    readonly name: string
+    readonly department: string
+    readonly description: string
+    readonly score: number
+    readonly reasons: ReadonlyArray<string>
+    readonly selected: boolean
+  }>
+}
+export type SkillDetectOperation<E = never> = (input: SkillDetectInput) => Effect.Effect<SkillDetectOutput, E>
+
 export interface SkillApi<E = never> {
   readonly list: SkillListOperation<E>
+  readonly detect: SkillDetectOperation<E>
 }
 
 export type RpcCallInput = {

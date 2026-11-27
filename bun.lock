@@ -231,6 +231,7 @@
         "@opencode/plugin-browser": "workspace:*",
         "@opencode/pty": "0.4.0",
         "@opencode/schema": "workspace:*",
+        "@opencode/skills": "workspace:*",
         "@opencode/util": "workspace:*",
         "@parcel/watcher": "2.5.1",
         "@silvia-odwyer/photon-node": "0.3.4",
@@ -542,6 +543,7 @@
       "version": "2.2.5",
       "dependencies": {
         "@opencode/schema": "workspace:*",
+        "@opencode/skills": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -607,6 +609,7 @@
         "@opencode/protocol": "workspace:*",
         "@opencode/schema": "workspace:*",
         "@opencode/simulation": "workspace:*",
+        "@opencode/skills": "workspace:*",
         "@opencode/util": "workspace:*",
         "effect": "catalog:",
       },
@@ -670,6 +673,19 @@
         "@types/bun": "catalog:",
         "@types/ws": "8.18.1",
         "@typescript/native": "catalog:",
+      },
+    },
+    "packages/skills": {
+      "name": "@opencode/skills",
+      "version": "2.2.9",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native": "catalog:",
+        "typescript": "catalog:",
       },
     },
     "packages/stats/app": {
@@ -1969,6 +1985,8 @@
     "@opencode/simulation": ["@opencode/simulation@workspace:packages/simulation"],
 
     "@opencode/site": ["@opencode/site@workspace:services/site"],
+
+    "@opencode/skills": ["@opencode/skills@workspace:packages/skills"],
 
     "@opencode/stats-app": ["@opencode/stats-app@workspace:packages/stats/app"],
 

@@ -101,7 +101,11 @@ export function startUpdater() {
   })
   autoUpdater.on("update-downloaded", (info) => publish({ ...available(info), state: "ready" }))
   autoUpdater.on("error", (cause) =>
-    publish(failed(cause instanceof Error ? cause.message : String(cause))),
+    publish(
+      (cause instanceof Error ? cause.message : String(cause)).includes("app-update.yml")
+        ? { state: "unsupported" }
+        : failed(cause instanceof Error ? cause.message : String(cause)),
+    ),
   )
 
   publish({ state: "idle" })
@@ -124,7 +128,11 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
   try {
     await autoUpdater.checkForUpdates()
   } catch (cause) {
-    publish(failed(cause instanceof Error ? cause.message : String(cause)))
+    const text = cause instanceof Error ? cause.message : String(cause)
+    // The feed can disappear between the check above and electron-updater's own read of it: an
+    // unpacked build is often replaced in place while it runs. That is a missing feed, not a
+    // failed update, so it reports the same state an unpacked install starts in.
+    publish(text.includes("app-update.yml") ? { state: "unsupported" } : failed(text))
   }
 
   return status

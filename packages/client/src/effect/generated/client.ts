@@ -1409,9 +1409,7 @@ const EndpointSkillDetect = (raw: RawClient["server.skill"]) => (input: SkillDet
     raw["skill.detect"]({
       query: { location: input["location"] },
       payload: { text: input["text"], limit: input["limit"], selected: input["selected"] },
-    }).pipe(
-      Effect.mapError(mapClientError),
-    ),
+    }).pipe(Effect.mapError(mapClientError)),
   )
 
 const adaptGroupSkill = (raw: RawClient["server.skill"]) => ({

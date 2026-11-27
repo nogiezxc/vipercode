@@ -140,6 +140,8 @@ export class InfiniteEngine extends EventEmitter {
   }))
   #watch = ""
   #watchAt = 0
+  /** Limit lines that arrived right after a recovery: a provider that refuses them all. */
+  #refused = 0
   /** The last automatic recovery, so the renderer can keep the session going without a click. */
   #lastRecovery: { at: number; reason: string } | null = null
   /** The last provider check, so the panel can show what a rotation actually bought. */
@@ -563,11 +565,17 @@ export class InfiniteEngine extends EventEmitter {
       error: "",
     })
 
-    // The service only has to be restarted when the address it connects to moved. WARP
-    // and Tor keep the same local proxy across a rotation — only the exit behind it
-    // changes — so a restart there would abort live turns for nothing.
-    if (this.#endpoint !== endpointBefore) void this.#resume()
+    // A proxy lane keeps the same local endpoint, but the exit behind it moved, and the
+    // service's open TLS connections still ride the address the provider just refused.
+    // Restarting here is what puts the new exit under the session before the rotation is
+    // reported — without it the panel names a new exit while the traffic keeps the old one.
+    if (winner.lane === "warp" || this.#endpoint !== endpointBefore) {
+      if (this.#settings.resume) await this.#restart(RESUME_TIMEOUT_MS)
+    } else void this.#resume()
 
+    // A fresh exit has never been limited: the first limit it produces must start a new
+    // rotation at once, not wait out a cooldown that belonged to the old address.
+    this.#recentHits.clear()
     this.#next = null
     this.#save()
     this.#emit()
@@ -723,6 +731,21 @@ export class InfiniteEngine extends EventEmitter {
 
     if (!this.#armed || !this.#settings.autoRecover) return
 
+    // A refusal that survives a fresh exit, a fresh identity, and a restarted service is
+    // the provider refusing the client itself, not the route. Three in a row is the line:
+    // past it, rotating again only burns registrations and the operator's time.
+    const sinceRecovery = this.#lastRecovery ? now - this.#lastRecovery.at : Number.POSITIVE_INFINITY
+    this.#refused = sinceRecovery < 120_000 ? this.#refused + 1 : 0
+    if (this.#refused >= 3) {
+      if (!this.#lastError.includes("refuses this client")) {
+        this.#lastError =
+          "the provider refuses this client on every address — a rotation cannot clear it; hold until its window resets"
+        this.#phase = "error"
+        this.#emit()
+      }
+      return
+    }
+
     this.#recoveries += 1
     this.#save()
     this.#emit()
@@ -772,7 +795,7 @@ export class InfiniteEngine extends EventEmitter {
     // The identity moves with the patch, so the next request is not answered with the
     // allowance the last one spent. The rotation below spends the registrations the
     // strategy asks for, so one cycle is one complete patch.
-    cycledIdentity = cycleIdentity({ varyUa: strategy === 1 }) > 0
+    cycleIdentity({ varyUa: strategy === 1 })
 
     const rotated = await this.rotate()
     if (!rotated.ok) {
@@ -813,7 +836,7 @@ export class InfiniteEngine extends EventEmitter {
 
     // Every round is a fresh patch, not just a wait: a pool turnover or a reset allowance
     // clears for a new identity even when the parked one stays refused.
-    cycledIdentity = cycleIdentity({ varyUa: this.#reprobes % 2 === 0 }) > 0
+    cycleIdentity({ varyUa: this.#reprobes % 2 === 0 })
 
     // Rotate first and let the hunt judge the address. Probing the parked exit would only
     // re-read the refusal that parked it, and the hunt already refuses to publish one.
@@ -1000,7 +1023,12 @@ export function sanitizeSettings(input: unknown): InfiniteSettings {
     watchLimits: raw.watchLimits !== false,
     quotaRotates: raw.quotaRotates !== false,
     verifyProvider: raw.verifyProvider !== false,
-    providerEndpoint: typeof raw.providerEndpoint === "string" ? raw.providerEndpoint.trim().slice(0, 300) : "",
+    // A stored empty endpoint is a settings file written before the built-in gateway
+    // existed, not a deliberate "no provider check"; the switch above is what turns it off.
+    providerEndpoint:
+      typeof raw.providerEndpoint === "string" && raw.providerEndpoint.trim()
+        ? raw.providerEndpoint.trim().slice(0, 300)
+        : fallback.providerEndpoint,
     providerModel:
       typeof raw.providerModel === "string" && raw.providerModel.trim()
         ? raw.providerModel.trim().slice(0, 80)
@@ -1046,9 +1074,6 @@ export function applyEndpoint(endpoint: string) {
 }
 
 let lastEndpoint = ""
-
-/** True once the free lane's identity has been cycled at least once this session. */
-let cycledIdentity = false
 
 export function currentEndpoint() {
   return lastEndpoint

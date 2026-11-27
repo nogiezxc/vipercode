@@ -42,7 +42,10 @@ function resolveLogDirectory(): string | null {
   return null
 }
 
-const POLL_MS = 1_000
+// A limit costs a whole turn of latency, so the tail is read four times a second: catching a
+// line in 0.25s instead of 1s is the difference between rotating while the model is still
+// guessing and rotating after the turn has already landed.
+const POLL_MS = 250
 /** A log line longer than this is truncated; only the marker at the front matters. */
 const MAX_BYTES_PER_READ = 64 * 1024
 

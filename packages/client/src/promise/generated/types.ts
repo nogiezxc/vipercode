@@ -4327,19 +4327,19 @@ export type SkillDetectInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly text: string
   readonly limit?: number | undefined
-  readonly selected?: Array<string> | undefined
+  readonly selected?: ReadonlyArray<string> | undefined
 }
 
 export type SkillDetectOutput = {
   location: LocationPublicRef
   data: Array<{
-    readonly id: string
-    readonly name: string
-    readonly department: string
-    readonly description: string
-    readonly score: number
-    readonly reasons: Array<string>
-    readonly selected: boolean
+    id: string
+    name: string
+    department: string
+    description: string
+    score: number
+    reasons: Array<string>
+    selected: boolean
   }>
 }
 

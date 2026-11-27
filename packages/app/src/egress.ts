@@ -11,6 +11,13 @@ export const infiniteLanes = ["direct", "warp", "tor", "proxy"] as const
 /** How the app reaches the network. `direct` is the machine's own route. */
 export type InfiniteLane = (typeof infiniteLanes)[number]
 
+/**
+ * The lanes the panel offers. WARP and direct are the whole product: a Tor circuit and a
+ * rented proxy both cost a hop and neither survives the provider's route check, so they are
+ * engine plumbing now, not switches to put in front of an operator.
+ */
+export const infiniteUiLanes = ["direct", "warp"] as const satisfies readonly InfiniteLane[]
+
 /** What the engine is doing right now. */
 export type InfinitePhase = "idle" | "probing" | "rotating" | "ready" | "armed" | "error"
 
@@ -142,13 +149,15 @@ export const infiniteDefaults: InfiniteSettings = {
   rotateTimeoutMs: 120_000,
   probeTimeoutMs: 8_000,
   resume: true,
-  fallback: ["warp", "tor", "proxy"],
+  fallback: ["warp"],
   pinnedProxy: "",
   watchLimits: true,
   quotaRotates: true,
-  verifyProvider: false,
-  providerEndpoint: "",
-  providerModel: "",
+  // A rotation is only worth reporting once the provider answers it, and the built-in
+  // gateway answers without a key, so the check is on out of the box.
+  verifyProvider: true,
+  providerEndpoint: "https://text.pollinations.ai/openai/chat/completions",
+  providerModel: "openai",
   providerKey: "",
 }
 

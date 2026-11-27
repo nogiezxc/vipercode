@@ -88,7 +88,7 @@ const source = {
   "ui.sessionTurn.freeLimit.title": "You've used today's free messages.",
   "ui.sessionTurn.freeLimit.lineReset": "You've used today's free messages. They reset at {{time}}.",
   "ui.sessionTurn.freeLimit.autoContinue":
-    "Free limit hit — Vipercode rotates a fresh WARP IP on its own and continues this session automatically. No manual continue needed.",
+    "Free limit hit — Vipercode rotates a fresh WARP exit, restarts the session on it, and continues by itself. If the provider refuses every exit, the egress panel says so and stops rotating.",
   "ui.sessionTurn.budgetLimit.all":
     "Workspace budget reached · paid models paused until {{time}} · free models still work",
   "ui.sessionTurn.budgetLimit.allUntilReset":

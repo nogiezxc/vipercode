@@ -7,9 +7,14 @@ exists so the evidence is easy to verify and easy to replace when a release is p
 scanned, and neither was flagged — **installer 0/50**, **application binary 0/68**.
 
 **2.2.9:** the published installer has not been scanned yet. Its SHA-256 is
-`0f69bf599cdb1b7c39d5092fac8df597d816d98e043cd36cdfc7c0b85d6455a9` (257,682,369 bytes); the
+`b0493d7d56f5a4dd7a85bee7fa859bc625f8148f4418ac2288bb1a9912307f01` (276,217,047 bytes); the
 release attaches `SHA256SUMS.txt` so you can verify the download before running it, and you can
-upload the file to VirusTotal yourself.
+upload the file to VirusTotal yourself. This build carries the WARP rotation rework: a rotation
+drops the tunnel, registers again, and reconnects — the only step that moves the exit address,
+since a registration alone kept the established connection and its IP. The sidecar restarts on
+the new exit before the rotation is reported, so the session leaves from the address the panel
+shows, the log tail is read four times a second, and a provider that refuses three exits in a
+row is reported instead of rotated against.
 
 ```
 file    Vipercode-Setup-2.2.7.exe  (installer)

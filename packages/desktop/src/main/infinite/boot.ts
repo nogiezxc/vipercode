@@ -5,10 +5,17 @@
  * restored, the Chromium session learns the proxy, and the log watcher starts feeding
  * limits in. All three live here so `desktop.ts` stays a list of layers.
  */
-import { session } from "electron"
+import { app, session } from "electron"
 import { Effect } from "effect"
+import { join } from "node:path"
 import { engine } from "./engine"
+import { ensureGatewayProvider } from "./gateway"
 import { watchSidecarLogs, type Watcher } from "./watcher"
+
+/** The engine reads its provider config from here; the desktop redirects XDG, so match that. */
+function configHome() {
+  return process.env.XDG_CONFIG_HOME ?? join(app.getPath("userData"), "engine", "config")
+}
 
 let watcher: Watcher | null = null
 let unsubscribe: (() => void) | null = null
@@ -46,6 +53,9 @@ async function applySessionProxy(endpoint: string) {
 }
 
 export const start = Effect.gen(function* () {
+  // Before the engine reads its config: the keyless gateway provider has to exist for the
+  // egress check to have a target that answers without a key.
+  yield* Effect.promise(() => ensureGatewayProvider(configHome()))
   yield* Effect.promise(() => engine.load())
 
   // A restored endpoint is applied to Chromium too, not only to the environment.
