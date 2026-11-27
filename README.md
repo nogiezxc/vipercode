@@ -3,11 +3,11 @@
 **A provider-agnostic desktop AI client.** An open-source AI client for developers: nothing
 preconfigured, with multi-lane egress and isolated sessions built into the UI instead of bolted on.
 
-[**Download**](https://github.com/rajwardhanspimple/ViperCode/releases/tag/v2.2.9) ·
-[Windows](https://github.com/rajwardhanspimple/ViperCode/releases/download/v2.2.9/Vipercode-Setup-2.2.9.exe) ·
-[macOS](https://github.com/rajwardhanspimple/ViperCode/releases/download/v2.2.9/Vipercode-2.2.9-arm64.dmg) ·
-[Linux](https://github.com/rajwardhanspimple/ViperCode/releases/download/v2.2.9/Vipercode-2.2.9-x64.AppImage) ·
-[All releases](https://github.com/rajwardhanspimple/ViperCode/releases)
+[**Download**](https://github.com/nogiezxc/ViperCode/releases/latest) ·
+[Windows](https://github.com/nogiezxc/ViperCode/releases/download/v2.2.9/Vipercode-Setup-2.2.9.exe) ·
+[macOS](https://github.com/nogiezxc/ViperCode/releases) ·
+[Linux](https://github.com/nogiezxc/ViperCode/releases) ·
+[All releases](https://github.com/nogiezxc/ViperCode/releases)
 
 - **Multi-lane egress** — Direct, WARP, Tor and proxy lanes, each with health, latency and
   rotation. Rotate on demand, or arm a lane and let it rotate.
@@ -25,7 +25,7 @@ preconfigured, with multi-lane egress and isolated sessions built into the UI in
 |---|---|
 | Installer (2.2.7 scan) | [VirusTotal **0/50**](https://www.virustotal.com/gui/file/4fe3199ec3090b91454d2d3822b0b907bcb90f4ba106b4b983c6aa3631db0d6a) · SHA-256 `4fe3199e…` |
 | App binary (2.2.7 scan) | [VirusTotal **0/68**](https://www.virustotal.com/gui/file/3dda8e6a3d82634e5f7c749238ca5701cd3cb7b60f9ee85e122295c55d93bb1d) · SHA-256 `3dda8e6a…` |
-| License | MIT · [checksums and scans](https://rajwardhanspimple.github.io/ViperCode/checksums.html) |
+| License | MIT · [checksums and scans](https://github.com/nogiezxc/ViperCode/releases/download/v2.2.9/SHA256SUMS.txt) |
 
 ## Is this the official OpenCode app?
 
@@ -42,7 +42,7 @@ engine and egress manager, and the engine still runs underneath as a sidecar. Se
 
 ## Install
 
-Grab the installer from [Releases](https://github.com/rajwardhanspimple/ViperCode/releases):
+Grab the installer from [Releases](https://github.com/nogiezxc/ViperCode/releases):
 
 - **Windows** - `Vipercode-Setup-<version>.exe`. Assisted installer: accept the license,
   press Install. A desktop shortcut and Start menu entry are created for the current user.
@@ -141,7 +141,7 @@ rotation is never retried behind your back.
 ## Updates
 
 Release builds from 2.2.6 on ship an update feed that points at **this repository's own
-releases** and nothing else: `https://github.com/rajwardhanspimple/ViperCode/releases/latest/download/latest.yml`.
+releases** and nothing else: `https://github.com/nogiezxc/ViperCode/releases/latest/download/latest.yml`.
 `electron-updater` reads it from `resources/app-update.yml`, checks five seconds after launch and
 every four hours after that, and shows you the version before anything is fetched.
 `autoDownload` is off, so a check never installs on its own; a version you download and defer
