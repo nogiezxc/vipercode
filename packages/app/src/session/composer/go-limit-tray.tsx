@@ -52,6 +52,15 @@ export function SessionGoLimitTray(props: {
     return current && `${current.provider.id}:${current.id}`
   })
 
+  // The engine that recovers by itself is the tray's job done better: when it is armed
+  // and watching, the session keeps going on its own, so the limit never reaches the user.
+  const autoContinue = createMemo(() => {
+    const state = platform.egress?.state()
+    const settings = platform.egress?.settings()
+
+    return !!(state?.armed && settings?.autoRecover && settings?.watchLimits && settings?.quotaRotates)
+  })
+
   createEffect(on(model, () => setLimit(undefined), { defer: true }))
 
   onCleanup(
@@ -86,7 +95,7 @@ export function SessionGoLimitTray(props: {
   }
 
   return (
-    <Grow when={limit()} fade class="relative z-0">
+    <Grow when={limit() && !autoContinue() ? limit() : undefined} fade class="relative z-0">
       {(current) => (
         <div
           data-component="session-go-limit-tray"

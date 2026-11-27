@@ -1,5 +1,5 @@
 export const dict = {
-  "desktop.menu.app": "Ragestar",
+  "desktop.menu.app": "Vipercode",
   "desktop.menu.file": "Fayl",
   "desktop.menu.edit": "Redaktə",
   "desktop.menu.view": "Görünüş",
@@ -679,7 +679,7 @@ export const dict = {
   "settings.about.otherContributor.other": "{{count}} digər",
   "settings.about.firstPublished": "İlk dəfə Missuri, ABŞ-da nəşr olunub",
   "settings.about.firstIllustrated": "İlk dəfə London, İngiltərədə illüstrasiya olunub",
-  "settings.about.website": "github.com/rajwardhanspimple/RageCode",
+  "settings.about.website": "github.com/rajwardhanspimple/ViperCode",
   "settings.about.description": "OpenCode, açıq mənbəli kodlaşdırma agenti",
   "settings.about.trademark": "OpenCode, Anomaly Innovations, Inc. şirkətinin qeydiyyatdan keçmiş ticarət nişanıdır.",
   "settings.about.typeset": "Inter və IBM Plex Mono şriftləri ilə tərtib olunub",

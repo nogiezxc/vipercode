@@ -21,7 +21,7 @@ type RailItem = {
  * queue toggle, and the exit reading. It never collapses, so the window always has a
  * fixed left edge and the queue beside it is free to close.
  */
-export function RagestarRail(props: {
+export function VipercodeRail(props: {
   queueOpen: boolean
   onToggleQueue: () => void
   /** Absent while the window is too narrow to hold the inspector, so the rail never offers a dead control. */
@@ -59,24 +59,24 @@ export function RagestarRail(props: {
   const phase = () => platform.egress?.state()?.phase ?? "idle"
 
   return (
-    <nav data-slot="ragestar-rail" aria-label={language.t("shell.rail.primary")}>
+    <nav data-slot="vipercode-rail" aria-label={language.t("shell.rail.primary")}>
       <button
         type="button"
-        data-slot="ragestar-rail-brand"
-        title="Ragestar"
-        aria-label="Ragestar"
+        data-slot="vipercode-rail-brand"
+        title="Vipercode"
+        aria-label="Vipercode"
         onClick={() => navigate("/")}
       >
         <OwlMark size={22} />
       </button>
 
-      <span data-slot="ragestar-rail-rule" aria-hidden="true" />
+      <span data-slot="vipercode-rail-rule" aria-hidden="true" />
 
       <For each={items()}>
         {(item) => (
           <button
             type="button"
-            data-slot="ragestar-rail-item"
+            data-slot="vipercode-rail-item"
             data-active={item.active?.() ? "" : undefined}
             title={item.label}
             aria-label={item.label}
@@ -90,7 +90,7 @@ export function RagestarRail(props: {
 
       <button
         type="button"
-        data-slot="ragestar-rail-item"
+        data-slot="vipercode-rail-item"
         data-active={props.queueOpen ? "" : undefined}
         data-rail-toggle=""
         title={props.queueOpen ? language.t("shell.rail.queue.hide") : language.t("shell.rail.queue.show")}
@@ -105,7 +105,7 @@ export function RagestarRail(props: {
         {(inspector) => (
           <button
             type="button"
-            data-slot="ragestar-rail-item"
+            data-slot="vipercode-rail-item"
             data-active={inspector().open ? "" : undefined}
             data-rail-toggle=""
             data-flip=""
@@ -119,11 +119,11 @@ export function RagestarRail(props: {
         )}
       </Show>
 
-      <div data-slot="ragestar-rail-spacer" />
+      <div data-slot="vipercode-rail-spacer" />
 
       <Show when={platform.egress}>
         <span
-          data-slot="ragestar-rail-phase"
+          data-slot="vipercode-rail-phase"
           data-phase={phase()}
           title={language.t("shell.rail.egress", { phase: phase() })}
           aria-hidden="true"
@@ -132,7 +132,7 @@ export function RagestarRail(props: {
 
       <button
         type="button"
-        data-slot="ragestar-rail-item"
+        data-slot="vipercode-rail-item"
         title={language.t("shell.rail.settings")}
         aria-label={language.t("shell.rail.settings")}
         onClick={() => openSettings()}

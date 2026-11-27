@@ -3,7 +3,7 @@ import en from "./en"
 type Keys = keyof typeof en
 
 export const dict = {
-  "desktop.menu.app": "Ragestar",
+  "desktop.menu.app": "Vipercode",
   "desktop.menu.file": "फाइल",
   "desktop.menu.edit": "सम्पादन गर्नुहोस्",
   "desktop.menu.view": "हेर्नुहोस्",
@@ -676,7 +676,7 @@ export const dict = {
   "settings.about.otherContributor.other": "अन्य {{count}}",
   "settings.about.firstPublished": "पहिलो पटक मिसौरी, संयुक्त राज्य अमेरिकामा प्रकाशित",
   "settings.about.firstIllustrated": "पहिलो पटक लन्डन, इङ्ग्ल्यान्डमा चित्रित",
-  "settings.about.website": "github.com/rajwardhanspimple/RageCode",
+  "settings.about.website": "github.com/rajwardhanspimple/ViperCode",
   "settings.about.description": "OpenCode, खुला स्रोत कोडिङ एजेन्ट",
   "settings.about.trademark": "OpenCode, Anomaly Innovations, Inc. को दर्ता गरिएको ट्रेडमार्क हो।",
   "settings.about.typeset": "Inter र IBM Plex Mono मा अक्षर संयोजन",

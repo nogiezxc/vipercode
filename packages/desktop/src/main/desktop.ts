@@ -24,7 +24,7 @@ const runIpc = Effect.fn("Desktop.runIpc")(function* () {
   // The egress engine restores its lane and starts watching the sidecar's own log before the
   // first window asks for data, so a limit hit during startup is not missed.
   yield* Effect.forkScoped(startEgress)
-  // Ragestar ships pinned engines only: no release feed is consulted and no update poll runs.
+  // Vipercode ships pinned engines only: no release feed is consulted and no update poll runs.
   // Main GUI plugins start with the window: servers they restore feed the first paint's server
   // list, and menu items they contribute are present at startup. Their heavy modules load lazily on
   // first use.

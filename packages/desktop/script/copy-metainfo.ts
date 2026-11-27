@@ -5,15 +5,15 @@ const arg = process.argv[2]
 const channel = arg === "dev" || arg === "beta" || arg === "prod" ? arg : resolveChannel()
 
 const APP_IDS = {
-  dev: "ai.ragestar.desktop.dev",
-  beta: "ai.ragestar.desktop.beta",
-  prod: "ai.ragestar.desktop",
+  dev: "ai.vipercode.desktop.dev",
+  beta: "ai.vipercode.desktop.beta",
+  prod: "ai.vipercode.desktop",
 } as const
 
 const PRODUCT_NAMES = {
-  dev: "ragestar Dev",
-  beta: "ragestar Beta",
-  prod: "ragestar",
+  dev: "vipercode Dev",
+  beta: "vipercode Beta",
+  prod: "vipercode",
 } as const
 
 const appId = APP_IDS[channel]
@@ -32,13 +32,13 @@ const xml = `<?xml version="1.0" encoding="UTF-8"?>
   <name>${productName}</name>
   <summary>${summary}</summary>
 
-  <developer id="ai.ragestar">
-    <name>ragestar</name>
+  <developer id="ai.vipercode">
+    <name>vipercode</name>
   </developer>
 
   <description>
     <p>
-      ragestar is a fork of OpenCode, the open source agent that helps you write and run code with any AI model.
+      vipercode is a fork of OpenCode, the open source agent that helps you write and run code with any AI model.
       It adds a sidebar egress manager for direct, WARP, Tor and proxy lanes with rotation, and a theme engine.
     </p>
   </description>
@@ -47,12 +47,12 @@ const xml = `<?xml version="1.0" encoding="UTF-8"?>
 
   <content_rating type="oars-1.1" />
 
-  <url type="homepage">https://github.com/rajwardhanspimple/RageCode</url>
-  <url type="vcs-browser">https://github.com/rajwardhanspimple/RageCode</url>
+  <url type="homepage">https://github.com/rajwardhanspimple/ViperCode</url>
+  <url type="vcs-browser">https://github.com/rajwardhanspimple/ViperCode</url>
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/rajwardhanspimple/RageCode/main/docs/screenshots/hero.png</image>
+      <image>https://raw.githubusercontent.com/rajwardhanspimple/ViperCode/main/docs/screenshots/hero.png</image>
     </screenshot>
   </screenshots>
 </component>

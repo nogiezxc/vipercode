@@ -21,8 +21,8 @@ body:
   - type: input
     id: opencode-version
     attributes:
-      label: Ragestar version
-      description: What version of Ragestar are you using?
+      label: Vipercode version
+      description: What version of Vipercode are you using?
     validations:
       required: false
 

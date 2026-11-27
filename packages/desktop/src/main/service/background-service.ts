@@ -28,7 +28,7 @@ const ISOLATED_SERVICE_PORT = 0x0c0c
  * stable for this application id and overridable for tests or unusual setups.
  */
 function servicePort(fallback = hashedServicePort()) {
-  const override = Number(process.env.RAGESTAR_SERVICE_PORT)
+  const override = Number(process.env.VIPERCODE_SERVICE_PORT)
 
   if (Number.isInteger(override) && override > 0 && override < 65536) return override
 
@@ -137,7 +137,7 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
           userData: app.getPath("userData"),
           current: ready.runningVersion ?? setup.cli.version,
           channel: EngineUpdate.channelFor(CHANNEL),
-          pin: process.env.RAGESTAR_ENGINE_PIN?.trim() || undefined,
+          pin: process.env.VIPERCODE_ENGINE_PIN?.trim() || undefined,
         }),
       ).pipe(
         Effect.tap((outcome) => Effect.logInfo("engine update check finished", outcome)),

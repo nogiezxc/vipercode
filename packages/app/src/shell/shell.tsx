@@ -12,10 +12,10 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useServers } from "@/runtime/server/registry"
 import { useTabs } from "@/shell/tabs/tabs"
-import { RagestarSidebar } from "@/shell/ragestar/sidebar"
-import { RagestarRail } from "@/shell/ragestar/rail"
-import { RagestarInspector } from "@/shell/ragestar/inspector"
-import "./ragestar/ragestar.css"
+import { VipercodeSidebar } from "@/shell/vipercode/sidebar"
+import { VipercodeRail } from "@/shell/vipercode/rail"
+import { VipercodeInspector } from "@/shell/vipercode/inspector"
+import "./vipercode/vipercode.css"
 
 export const sidebarToggleCommand = { id: "sidebar.toggle", keybind: "mod+shift+b" }
 
@@ -112,7 +112,7 @@ export default function Layout(props: ParentProps) {
 
   return (
     <div
-      data-slot="ragestar-shell"
+      data-slot="vipercode-shell"
       class="relative flex flex-1 min-h-0 min-w-0 flex-col select-none bg-v2-background-bg-deep [&_input]:select-text [&_textarea]:select-text [&_[contenteditable]]:select-text"
       style={{
         // Routes draw their own rounded panel; these insets are the gap between that panel
@@ -132,13 +132,13 @@ export default function Layout(props: ParentProps) {
     >
       <Titlebar minimal />
       <div class="flex flex-1 min-h-0 min-w-0 flex-row">
-        <RagestarRail
+        <VipercodeRail
           queueOpen={queueOpen()}
           onToggleQueue={toggleSidebar}
           inspector={narrow() ? undefined : { open: inspectorOpen(), toggle: toggleInspector }}
         />
         <Show when={queueOpen() && !mobile()}>
-          <RagestarSidebar />
+          <VipercodeSidebar />
         </Show>
         <main
           class="flex-1 min-h-0 min-w-0 overflow-x-hidden flex flex-col items-start contain-content"
@@ -158,7 +158,7 @@ export default function Layout(props: ParentProps) {
           </PluginServerCover>
         </main>
         <Show when={inspectorOpen() && !narrow()}>
-          <RagestarInspector onClose={toggleInspector} />
+          <VipercodeInspector onClose={toggleInspector} />
         </Show>
       </div>
       {/* On touch devices the active composer moves its actions here: the bottom edge, or the top of the keyboard.

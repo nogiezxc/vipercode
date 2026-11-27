@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect"
 
-const REPOSITORY = "https://github.com/rajwardhanspimple/RageCode"
+const REPOSITORY = "https://github.com/rajwardhanspimple/ViperCode"
 
 /** The dialog lists at most this many changes and links the rest. */
 const SHOWN = 10

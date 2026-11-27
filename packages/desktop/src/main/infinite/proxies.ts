@@ -6,7 +6,7 @@
  * a failure demotes it and parks it for a while. Selection takes the highest score that
  * is not parked, so a good address keeps being used until it dies.
  */
-import { probe, type Trace } from "./trace"
+import { probe, type ProbeOutcome, type Trace } from "./trace"
 
 const SOURCES = [
   "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=http&proxy_format=protocolipport&format=text",
@@ -60,7 +60,7 @@ export class ProxyPool {
         try {
           const response = await fetch(source, {
             signal: AbortSignal.timeout(20_000),
-            headers: { "user-agent": "ragestar/1.0 (+egress pool)" },
+            headers: { "user-agent": "vipercode/1.0 (+egress pool)" },
           })
           if (!response.ok) return
           for (const line of (await response.text()).split(/\r?\n/)) {
@@ -120,8 +120,9 @@ export class ProxyPool {
   }
 
   /**
-   * Walk the pool until an address answers the trace, returning the first that does.
-   * `tries` bounds the walk so a fully dead list costs a known amount of time.
+   * Walk the pool until an address answers the trace. Candidates race in batches of up
+   * to eight instead of one at a time, so a dead list no longer costs `tries × timeout`
+   * in sequence — the fastest answer in the batch wins and the rest are not waited on.
    */
   async findWorking(
     tries: number,
@@ -129,19 +130,44 @@ export class ProxyPool {
     onAttempt?: (url: string, index: number) => void,
   ): Promise<{ entry: ProxyEntry; trace: Trace } | { entry: null }> {
     const skipped: string[] = []
+    const width = Math.max(1, Math.min(tries, 8))
 
-    for (let attempt = 0; attempt < tries; attempt += 1) {
-      const entry = this.pick(skipped)
-      if (!entry) return { entry: null }
-      skipped.push(entry.url)
-      onAttempt?.(entry.url, attempt)
-
-      const result = await probe(entry.url, timeoutMs)
-      if (result.ok) {
-        this.succeeded(entry.url)
-        return { entry, trace: result.trace }
+    for (let round = 0; round < tries; round += width) {
+      const entries: ProxyEntry[] = []
+      for (let slot = 0; slot < width; slot += 1) {
+        const entry = this.pick(skipped)
+        if (!entry) break
+        skipped.push(entry.url)
+        entries.push(entry)
+        onAttempt?.(entry.url, round + slot)
       }
-      this.failed(entry.url)
+      if (entries.length === 0) return { entry: null }
+
+      const settled = await Promise.all(
+        entries.map(async (entry) => ({
+          entry,
+          outcome: await probe(entry.url, timeoutMs).catch<Extract<ProbeOutcome, { ok: false }>>(() => ({
+            ok: false,
+            error: "probe threw",
+            latencyMs: timeoutMs,
+          })),
+        })),
+      )
+
+      let winner: { entry: ProxyEntry; trace: Trace } | null = null
+      let winnerLatency = Number.POSITIVE_INFINITY
+      for (const { entry, outcome } of settled) {
+        if (!outcome.ok) {
+          this.failed(entry.url)
+          continue
+        }
+        this.succeeded(entry.url)
+        if (outcome.latencyMs < winnerLatency) {
+          winner = { entry, trace: outcome.trace }
+          winnerLatency = outcome.latencyMs
+        }
+      }
+      if (winner) return winner
     }
 
     return { entry: null }

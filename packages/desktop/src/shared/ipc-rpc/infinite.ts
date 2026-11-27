@@ -39,6 +39,11 @@ const Health = Schema.Struct({
   failures: Schema.Number,
 })
 
+const Recovery = Schema.Struct({
+  at: Schema.Number,
+  reason: Schema.String,
+})
+
 export const InfiniteState = Schema.Struct({
   lane: Lane,
   phase: Schema.Literals(["idle", "probing", "rotating", "ready", "armed", "error"]),
@@ -55,6 +60,7 @@ export const InfiniteState = Schema.Struct({
   history: Schema.Array(Rotation),
   health: Schema.Array(Health),
   watch: Schema.String,
+  lastRecovery: Schema.NullOr(Recovery),
   provider: Schema.NullOr(Provider),
   updateAvailable: Schema.Boolean,
   updateVersion: Schema.String,

@@ -132,17 +132,17 @@ const page = `<!doctype html>
   <body>
     <main>
       <header>
-        <a href="https://github.com/rajwardhanspimple/RageCode" aria-label="Ragestar">
-          <span class="wordmark">Ragestar</span>
+        <a href="https://github.com/rajwardhanspimple/ViperCode" aria-label="Vipercode">
+          <span class="wordmark">Vipercode</span>
         </a>
         <h1>Session sharing has been discontinued</h1>
-        <p>Ragestar no longer hosts shared sessions. This link and its content are no longer available.</p>
+        <p>Vipercode no longer hosts shared sessions. This link and its content are no longer available.</p>
       </header>
       <nav>
-        <a href="https://github.com/rajwardhanspimple/RageCode">Home</a>
-        <a href="https://github.com/rajwardhanspimple/RageCode/blob/main/README.md">Docs</a>
-        <a href="https://github.com/rajwardhanspimple/RageCode">GitHub</a>
-        <a href="https://github.com/rajwardhanspimple/RageCode/discussions">Discussions</a>
+        <a href="https://github.com/rajwardhanspimple/ViperCode">Home</a>
+        <a href="https://github.com/rajwardhanspimple/ViperCode/blob/main/README.md">Docs</a>
+        <a href="https://github.com/rajwardhanspimple/ViperCode">GitHub</a>
+        <a href="https://github.com/rajwardhanspimple/ViperCode/discussions">Discussions</a>
       </nav>
     </main>
   </body>

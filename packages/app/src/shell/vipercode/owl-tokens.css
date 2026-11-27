@@ -1,4 +1,4 @@
-/* ragestar design tokens — the shell reads these, the theme system reads --v2-*.
+/* vipercode design tokens — the shell reads these, the theme system reads --v2-*.
    Everything here is a primitive. Components never hard-code a hex, a radius or a duration. */
 
 :root {

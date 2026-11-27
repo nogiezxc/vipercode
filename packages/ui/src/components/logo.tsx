@@ -15,7 +15,7 @@ export const Mark = (props: { class?: string }) => {
   )
 }
 
-/** The Ragestar R sigil, sized for the boot splash. Same geometry as the in-app mark. */
+/** The Vipercode viper, sized for the boot splash. Same geometry as the in-app mark. */
 export const OwlSplash = (props: Pick<ComponentProps<"svg">, "ref" | "class">) => {
   return (
     <svg
@@ -28,28 +28,38 @@ export const OwlSplash = (props: Pick<ComponentProps<"svg">, "ref" | "class">) =
     >
       <path
         d="M72 16 H184 A56 56 0 0 1 240 72 V184 A56 56 0 0 1 184 240 H72 A56 56 0 0 1 16 184 V72 A56 56 0 0 1 72 16 Z"
-        fill="#2a0e0b"
+        fill="#0c130a"
       />
-      <path d="M128 16 H72 A56 56 0 0 0 16 72 V184 A56 56 0 0 0 72 240 H128 Z" fill="#3a120e" />
+      <path d="M128 16 H72 A56 56 0 0 0 16 72 V184 A56 56 0 0 0 72 240 H128 Z" fill="#142010" />
       {/* Rim light: on a near-black splash the dark facets alone lose their silhouette. */}
       <path
         d="M72 16 H184 A56 56 0 0 1 240 72 V184 A56 56 0 0 1 184 240 H72 A56 56 0 0 1 16 184 V72 A56 56 0 0 1 72 16 Z"
         fill="none"
-        stroke="#f04430"
+        stroke="#a4e05a"
         stroke-width="6"
         stroke-linejoin="round"
         opacity="0.9"
       />
       <path
-        d="M76 52 H136 L170 60 Q196 70 196 100 Q196 128 172 136 L200 204 H158 L132 142 H116 V204 H76 Z M116 90 H142 Q156 90 156 106 Q156 122 142 122 H116 Z"
-        fill="url(#rage-splash-fill)"
-        fill-rule="evenodd"
+        d="M46 212 L146 188 L100 122 L188 72"
+        stroke="url(#vipercode-splash-body)"
+        stroke-width="30"
+        stroke-linejoin="round"
+        stroke-linecap="round"
       />
+      <path d="M168 52 L228 62 L184 98 Z" fill="url(#vipercode-splash-head)" />
+      <path d="M212 66 L224 68 L216 76 Z" fill="#0c130a" />
+      <path d="M228 62 L252 46 L242 63 Z" fill="#e02416" />
+      <path d="M228 62 L252 74 L240 70 Z" fill="#e02416" />
       <defs>
-        <linearGradient id="rage-splash-fill" x1="76" y1="52" x2="200" y2="204" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stop-color="#ffb3a0" />
-          <stop offset="0.5" stop-color="#e02416" />
-          <stop offset="1" stop-color="#b91c0f" />
+        <linearGradient id="vipercode-splash-body" x1="46" y1="212" x2="188" y2="72" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#3d6b2a" />
+          <stop offset="0.55" stop-color="#6fae3c" />
+          <stop offset="1" stop-color="#a4e05a" />
+        </linearGradient>
+        <linearGradient id="vipercode-splash-head" x1="168" y1="52" x2="228" y2="62" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#8fd44a" />
+          <stop offset="1" stop-color="#c4f074" />
         </linearGradient>
       </defs>
     </svg>

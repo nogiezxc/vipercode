@@ -1,22 +1,22 @@
 import type { JSX } from "solid-js"
 
 /**
- * The Ragestar mark.
+ * The Vipercode mark.
  *
- * One angular R on a faceted tile, drawn on a 256 grid so every size lands on whole
- * pixels. `tone="mono"` drops the tile and renders the bare R in the current colour,
- * which is what the titlebar and the installer icon want; `tone="brand"` keeps the
- * crimson gradient on its dark tile.
+ * One angular viper on a faceted tile, drawn on a 256 grid so every size lands on whole
+ * pixels. `tone="mono"` drops the tile and renders the bare snake in the current colour,
+ * which is what the titlebar and the installer icon want; `tone="brand"` keeps the venom
+ * gradient on its dark tile.
  *
- * The geometry is deliberately sharp: at 16px the leg still resolves, and at 128px the
- * facets read as a cut gem. No strokes: every edge is a filled polygon, so the mark stays
- * crisp at fractional device pixel ratios.
+ * The geometry is deliberately sharp: the strike pose is three straight segments joined
+ * hard, so at 16px the body still reads and at 128px the coil reads as a strike. Filled
+ * polygons everywhere except the body ribbon, which is one heavy stroke with hard joins
+ * so it stays crisp at fractional device pixel ratios.
  */
 
-/** The R sigil: one filled polygon, counter cut with evenodd. */
-const R_SIGIL =
-  "M76 52 H136 L170 60 Q196 70 196 100 Q196 128 172 136 L200 204 H158 L132 142 H116 V204 H76 Z " +
-  "M116 90 H142 Q156 90 156 106 Q156 122 142 122 H116 Z"
+/** The strike: tail low-left, two hard coils, head high-right. */
+const VIPER_BODY =
+  "M46 212 L146 188 L100 122 L188 72"
 
 export function OwlMark(props: { size?: number; tone?: "brand" | "mono"; class?: string }) {
   const size = () => props.size ?? 24
@@ -30,11 +30,13 @@ export function OwlMark(props: { size?: number; tone?: "brand" | "mono"; class?:
         height={size()}
         class={props.class}
         role="img"
-        aria-label="Ragestar"
+        aria-label="Vipercode"
         data-slot="owl-mark"
         data-tone="mono"
       >
-        <path d={R_SIGIL} fill="currentColor" fill-rule="evenodd" />
+        <path d={VIPER_BODY} fill="none" stroke="currentColor" stroke-width="30" stroke-linejoin="round" stroke-linecap="round" />
+        <path d="M168 52 L228 62 L184 98 Z" fill="currentColor" />
+        <path d="M228 62 L248 48 L240 62 L252 66 Z" fill="currentColor" />
       </svg>
     )
   }
@@ -46,23 +48,40 @@ export function OwlMark(props: { size?: number; tone?: "brand" | "mono"; class?:
       height={size()}
       class={props.class}
       role="img"
-      aria-label="Ragestar"
+      aria-label="Vipercode"
       data-slot="owl-mark"
       data-tone={props.tone ?? "brand"}
     >
       {/* Tile: rounded square, split into two facets so the mark reads as a cut gem. */}
       <path
         d="M72 16 H184 A56 56 0 0 1 240 72 V184 A56 56 0 0 1 184 240 H72 A56 56 0 0 1 16 184 V72 A56 56 0 0 1 72 16 Z"
-        fill="#1c100d"
+        fill="#0c130a"
       />
-      <path d="M128 16 H72 A56 56 0 0 0 16 72 V184 A56 56 0 0 0 72 240 H128 Z" fill="#2e130f" opacity="0.9" />
-      {/* The R: crimson gradient, one polygon, sharp shoulder and kicked leg. */}
-      <path d={R_SIGIL} fill="url(#owl-mark-fill)" fill-rule="evenodd" />
+      <path d="M128 16 H72 A56 56 0 0 0 16 72 V184 A56 56 0 0 0 72 240 H128 Z" fill="#142010" opacity="0.9" />
+      {/* The strike: venom gradient, one heavy ribbon with hard round joins. */}
+      <path
+        d={VIPER_BODY}
+        fill="none"
+        stroke="url(#owl-mark-fill)"
+        stroke-width="30"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+      />
+      {/* Head: a wedge aimed at the top-right corner, with a slit eye. */}
+      <path d="M168 52 L228 62 L184 98 Z" fill="url(#owl-mark-head)" />
+      <path d="M212 66 L224 68 L216 76 Z" fill="#0c130a" />
+      {/* Forked tongue, two thin wedges off the snout. */}
+      <path d="M228 62 L252 46 L242 63 Z" fill="#e02416" />
+      <path d="M228 62 L252 74 L240 70 Z" fill="#e02416" />
       <defs>
-        <linearGradient id="owl-mark-fill" x1="76" y1="52" x2="200" y2="204" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stop-color="#ff8a70" />
-          <stop offset="0.5" stop-color="#e02416" />
-          <stop offset="1" stop-color="#b91c0f" />
+        <linearGradient id="owl-mark-fill" x1="46" y1="212" x2="188" y2="72" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#3d6b2a" />
+          <stop offset="0.55" stop-color="#6fae3c" />
+          <stop offset="1" stop-color="#a4e05a" />
+        </linearGradient>
+        <linearGradient id="owl-mark-head" x1="168" y1="52" x2="228" y2="62" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#8fd44a" />
+          <stop offset="1" stop-color="#c4f074" />
         </linearGradient>
       </defs>
     </svg>
@@ -89,7 +108,7 @@ export function OwlEyes(props: { size?: number; class?: string }) {
 }
 
 /**
- * The send glyph: two upward chevrons, the owl's brow repeated.
+ * The send glyph: two upward chevrons, the strike repeated.
  *
  * Every chat app ships an arrow in this seat; the pair is what makes the composer
  * read as this app at a glance. Filled polygons, not strokes, so it stays crisp at 16px.
@@ -137,7 +156,7 @@ export function OwlLockup(props: { size?: number; class?: string }): JSX.Element
           color: "currentColor",
         }}
       >
-        Ragestar
+        Vipercode
       </span>
     </span>
   )

@@ -15,7 +15,7 @@ const schemes = [
  * click, and the three color schemes. The full catalogue stays one click away so the strip
  * can stay short enough to read.
  */
-export function RagestarTheme() {
+export function VipercodeTheme() {
   const theme = useTheme()
   const openAppearance = useSettingsDialog("appearance")
   const language = useLanguage()
@@ -36,18 +36,18 @@ export function RagestarTheme() {
   }
 
   return (
-    <section data-slot="ragestar-theme">
-      <header data-slot="ragestar-block-head">
-        <span data-slot="ragestar-theme-glyph" aria-hidden="true">
+    <section data-slot="vipercode-theme">
+      <header data-slot="vipercode-block-head">
+        <span data-slot="vipercode-theme-glyph" aria-hidden="true">
           <Icon name="edit" />
         </span>
         <span>{language.t("shell.theme.title")}</span>
-        <span data-slot="ragestar-block-note" data-truncate="" title={theme.name(theme.themeId())}>
+        <span data-slot="vipercode-block-note" data-truncate="" title={theme.name(theme.themeId())}>
           {theme.name(theme.themeId())}
         </span>
         <button
           type="button"
-          data-slot="ragestar-icon"
+          data-slot="vipercode-icon"
           data-push=""
           title={language.t("shell.theme.open")}
           aria-label={language.t("shell.theme.open")}
@@ -57,30 +57,30 @@ export function RagestarTheme() {
         </button>
       </header>
 
-      <div data-slot="ragestar-swatches" role="listbox" aria-label={language.t("shell.theme.title")}>
+      <div data-slot="vipercode-swatches" role="listbox" aria-label={language.t("shell.theme.title")}>
         <For each={theme.ids()}>
           {(id) => (
             <button
               type="button"
-              data-slot="ragestar-swatch"
+              data-slot="vipercode-swatch"
               data-active={id === theme.themeId() ? "" : undefined}
               role="option"
               aria-selected={id === theme.themeId()}
               aria-label={theme.name(id)}
               title={theme.name(id)}
-              style={{ "--ragestar-swatch": swatch(id) }}
+              style={{ "--vipercode-swatch": swatch(id) }}
               onClick={() => theme.setTheme(id)}
             />
           )}
         </For>
       </div>
 
-      <div data-slot="ragestar-schemes" role="group" aria-label={language.t("shell.theme.scheme")}>
+      <div data-slot="vipercode-schemes" role="group" aria-label={language.t("shell.theme.scheme")}>
         <For each={schemes}>
           {(scheme) => (
             <button
               type="button"
-              data-slot="ragestar-scheme"
+              data-slot="vipercode-scheme"
               data-active={theme.colorScheme() === scheme.id ? "" : undefined}
               aria-pressed={theme.colorScheme() === scheme.id}
               onClick={() => theme.setColorScheme(scheme.id)}

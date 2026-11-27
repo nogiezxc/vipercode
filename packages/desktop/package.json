@@ -2,13 +2,13 @@
   "name": "@opencode/desktop",
   "private": true,
   "version": "2.2.9",
-  "description": "Ragestar - a privacy-focused desktop AI client",
+  "description": "Vipercode - a privacy-focused desktop AI client",
   "type": "module",
   "license": "MIT",
-  "homepage": "https://github.com/rajwardhanspimple/RageCode",
+  "homepage": "https://github.com/rajwardhanspimple/ViperCode",
   "author": {
-    "name": "ragestar",
-    "email": "hello@ragestar.dev"
+    "name": "vipercode",
+    "email": "hello@vipercode.dev"
   },
   "scripts": {
     "typecheck": "bun check --no-script -b",

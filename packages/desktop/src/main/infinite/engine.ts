@@ -121,6 +121,8 @@ export class InfiniteEngine extends EventEmitter {
   }))
   #watch = ""
   #watchAt = 0
+  /** The last automatic recovery, so the renderer can keep the session going without a click. */
+  #lastRecovery: { at: number; reason: string } | null = null
   /** The last provider check, so the panel can show what a rotation actually bought. */
   #provider: ProviderVerdict | null = null
   /** The addresses of the last few successful exits, newest first. */
@@ -156,7 +158,7 @@ export class InfiniteEngine extends EventEmitter {
       const raw = JSON.parse(readFileSync(this.#file(), "utf8")) as Record<string, unknown>
       const stored = (raw.settings ?? {}) as Record<string, unknown>
       // A save written before this feature has no `quotaRotates`. That install kept
-      // recovery behind a manual Arm, and the limit Ragestar is chasing is the one it kept
+      // recovery behind a manual Arm, and the limit Vipercode is chasing is the one it kept
       // missing — so the upgrade arms it once, and the sidebar can disarm it again.
       const legacy = typeof stored !== "object" || !("quotaRotates" in stored)
 
@@ -181,6 +183,16 @@ export class InfiniteEngine extends EventEmitter {
         this.#endpoint = raw.endpoint
         applyEndpoint(raw.endpoint)
       }
+      // A recovery record survives a restart: the renderer only needs the timestamp to be
+      // newer than the failure it is waiting on, and that ordering holds across a relaunch.
+      const recovery = raw.lastRecovery as { at?: unknown; reason?: unknown } | undefined
+      if (
+        recovery &&
+        typeof recovery.at === "number" &&
+        typeof recovery.reason === "string" &&
+        recovery.at > Date.now() - 60_000
+      )
+        this.#lastRecovery = { at: recovery.at, reason: recovery.reason.slice(0, 240) }
     } catch {
       // No saved state is the normal first run, not a failure.
     }
@@ -199,6 +211,7 @@ export class InfiniteEngine extends EventEmitter {
         failures: this.#failures,
         exits: this.#exits,
         history: this.#history,
+        lastRecovery: this.#lastRecovery,
       },
       null,
       2,
@@ -230,8 +243,9 @@ export class InfiniteEngine extends EventEmitter {
       history: this.#history.slice(0, HISTORY_LIMIT),
       health: this.#health,
       watch: this.#watch,
+      lastRecovery: this.#lastRecovery,
       provider: this.#provider,
-      // Ragestar ships pinned engines only: no release feed is consulted, so these stay dark.
+      // Vipercode ships pinned engines only: no release feed is consulted, so these stay dark.
       updateAvailable: false,
       updateVersion: "",
     }
@@ -626,6 +640,9 @@ export class InfiniteEngine extends EventEmitter {
     if (!this.#armed || !this.#settings.autoRecover) return
 
     this.#recoveries += 1
+    // Newer than the failure the renderer saw: the session reads this timestamp to decide
+    // that the exit it lost is paid for again and the turn may keep going without a click.
+    this.#lastRecovery = { at: now, reason: this.#watch }
     this.#save()
     this.#emit()
     void this.rotate().catch(() => undefined)

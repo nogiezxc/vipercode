@@ -1169,7 +1169,7 @@ function App() {
         name: "docs.open",
         title: "Open docs",
         run: () => {
-          openUrl("https://github.com/rajwardhanspimple/RageCode/blob/main/README.md").catch(() => {})
+          openUrl("https://github.com/rajwardhanspimple/ViperCode/blob/main/README.md").catch(() => {})
           dialog.clear()
         },
         category: "System",

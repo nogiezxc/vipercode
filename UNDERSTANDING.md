@@ -1,4 +1,4 @@
-# Ragestar — Codebase Understanding
+# Vipercode — Codebase Understanding
 
 > **Scope & honesty note.** This document is built from a direct, file-by-file read of the
 > repository. As of this writing the **`packages/core` engine has been deep-read (~291 of its
@@ -12,9 +12,9 @@
 
 ---
 
-## 1. What Ragestar is
+## 1. What Vipercode is
 
-Ragestar is an **independent, MIT-licensed fork of the OpenCode desktop application**
+Vipercode is an **independent, MIT-licensed fork of the OpenCode desktop application**
 (upstream `anomalyco/opencode`). It is a **provider-agnostic desktop AI client for developers**.
 It is *not* affiliated with or endorsed by OpenCode.
 
@@ -40,20 +40,20 @@ Core product claims (from `README.md`, `NOTICE.md`, `CREDITS.md`):
 - **Three platforms, real packages.** NSIS installer (Windows), `.dmg` (macOS arm64/x64),
   `.AppImage`/`.deb`/`.rpm` (Linux x64), built on native runners.
 - **Updates.** Release builds point `electron-updater` at *this repository's own* releases
-  (`RAGESTAR_UPDATE_REPO`); `autoDownload` off. Engine updates are separate: a production build
+  (`VIPERCODE_UPDATE_REPO`); `autoDownload` off. Engine updates are separate: a production build
   may adopt a newer `@opencode/cli` from npm only after proving integrity (sha512), booting against
   a throwaway data dir, serving all 25 required routes, and completing a create-then-delete session
   round trip. Adoption is permanent only once the sidecar connects on the next launch; otherwise it
   reverts and remembers the rejection.
 
-**Version / tooling:** `package.json` is `ragestar` v2.2.8, `packageManager: bun@1.4.4`,
+**Version / tooling:** `package.json` is `vipercode` v2.2.8, `packageManager: bun@1.4.4`,
 private monorepo, `type: module`. License MIT, `Copyright (c) 2025 opencode` +
-`Copyright (c) 2026 ragestar contributors`.
+`Copyright (c) 2026 vipercode contributors`.
 
 **Egress lane dependencies (from `CREDITS.md`):** Tor Expert Bundle (launched by the Tor lane,
 circuit rotation via `SIGNAL NEWNYM`); Cloudflare WARP (`warp-cli` registration rotation when
 installed); public proxy lists (proxyscrape, proxmint, iplocate) scraped at runtime, not bundled.
-The Ragestar visual language/theme is original to the fork; UI components (`@opencode/ui/*`) are
+The Vipercode visual language/theme is original to the fork; UI components (`@opencode/ui/*`) are
 retained from upstream under MIT.
 
 ---
@@ -958,7 +958,7 @@ From the root docs only (implementation not yet read; lives in `packages/desktop
   WARP (`warp-cli` registration rotation), Tor (Expert Bundle, `SIGNAL NEWNYM`), free proxy
   (scraped public lists). Rotation verified against the provider endpoint before being recorded.
 - **Provider probe** and **status panel** are extensions of OpenCode's architecture.
-- **Ragestar identity/theme** (owl mark, own colour tokens; `owl` default theme).
+- **Vipercode identity/theme** (owl mark, own colour tokens; `owl` default theme).
 - **Desktop shell** (Electron) drives the CLI engine sidecar; isolated engine profile; update feed
   to the fork's own releases; engine-update adoption contract (integrity/boot/routes/round-trip).
 - **gui-plugins** subdirs seen in the tree: `browser, context, debug, details, file, review, ssh,

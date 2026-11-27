@@ -82,6 +82,8 @@ export type InfiniteState = {
   readonly health: readonly LaneHealth[]
   /** The limit the engine is watching for, in the words the sidecar used. */
   readonly watch: string
+  /** The last automatic recovery, so the session can keep going without a click. */
+  readonly lastRecovery: { readonly at: number; readonly reason: string } | null
   /** The last provider check, or null when none has run since the engine started. */
   readonly provider: ProviderVerdict | null
   /** Whether a newer CLI release is available, per the update endpoint. */

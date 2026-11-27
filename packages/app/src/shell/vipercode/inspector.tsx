@@ -5,8 +5,8 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useCurrentRoute } from "@/shell/state/layout"
 import { tabKey, useTabs } from "@/shell/tabs/tabs"
 import { sessionTabTitle } from "@/shell/titlebar/tab-title"
-import { RagestarEgress } from "./egress-block"
-import { RagestarTheme } from "./theme-block"
+import { VipercodeEgress } from "./egress-block"
+import { VipercodeTheme } from "./theme-block"
 import { OwlMark } from "./owl"
 
 const surfaceLabel = {
@@ -23,7 +23,7 @@ const surfaceLabel = {
  * and the theme engine. Everything here is a reading rather than a route, so the
  * transcript keeps the full plane and the controls keep a fixed home.
  */
-export function RagestarInspector(props: { onClose: () => void }) {
+export function VipercodeInspector(props: { onClose: () => void }) {
   const platform = usePlatform()
   const route = useCurrentRoute()
   const tabs = useTabs()
@@ -58,13 +58,13 @@ export function RagestarInspector(props: { onClose: () => void }) {
   }
 
   return (
-    <aside data-slot="ragestar-inspector" aria-label={language.t("shell.inspector.title")}>
-      <header data-slot="ragestar-inspector-head">
+    <aside data-slot="vipercode-inspector" aria-label={language.t("shell.inspector.title")}>
+      <header data-slot="vipercode-inspector-head">
         <OwlMark size={14} />
         <span>{language.t("shell.inspector.title")}</span>
         <button
           type="button"
-          data-slot="ragestar-icon"
+          data-slot="vipercode-icon"
           data-push=""
           title={language.t("shell.inspector.hide")}
           aria-label={language.t("shell.inspector.hide")}
@@ -74,15 +74,15 @@ export function RagestarInspector(props: { onClose: () => void }) {
         </button>
       </header>
 
-      <div data-slot="ragestar-inspector-scroll">
-        <section data-slot="ragestar-block">
-          <header data-slot="ragestar-block-head">
-            <span data-slot="ragestar-block-label">{language.t("shell.inspector.surface")}</span>
+      <div data-slot="vipercode-inspector-scroll">
+        <section data-slot="vipercode-block">
+          <header data-slot="vipercode-block-head">
+            <span data-slot="vipercode-block-label">{language.t("shell.inspector.surface")}</span>
           </header>
-          <p data-slot="ragestar-route-title" title={title()}>
+          <p data-slot="vipercode-route-title" title={title()}>
             {title()}
           </p>
-          <dl data-slot="ragestar-kv">
+          <dl data-slot="vipercode-kv">
             <div>
               <dt>{language.t("shell.inspector.kind")}</dt>
               <dd data-mono="">{surface()}</dd>
@@ -108,11 +108,11 @@ export function RagestarInspector(props: { onClose: () => void }) {
           </dl>
         </section>
 
-        <RagestarEgress />
-        <RagestarTheme />
+        <VipercodeEgress />
+        <VipercodeTheme />
 
-        <footer data-slot="ragestar-inspector-foot">
-          <span>Ragestar</span>
+        <footer data-slot="vipercode-inspector-foot">
+          <span>Vipercode</span>
           <span data-mono="">{platform.version ? `v${platform.version}` : "dev"}</span>
         </footer>
       </div>

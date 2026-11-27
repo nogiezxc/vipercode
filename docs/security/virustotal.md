@@ -12,7 +12,7 @@ release attaches `SHA256SUMS.txt` so you can verify the download before running 
 upload the file to VirusTotal yourself.
 
 ```
-file    Ragestar-Setup-2.2.7.exe  (installer)
+file    Vipercode-Setup-2.2.7.exe  (installer)
 sha256  4fe3199ec3090b91454d2d3822b0b907bcb90f4ba106b4b983c6aa3631db0d6a
 size    257,940,413 bytes
 result  0/50 engines, scanned 9 November 2026
@@ -20,7 +20,7 @@ report  https://www.virustotal.com/gui/file/4fe3199ec3090b91454d2d3822b0b907bcb9
 ```
 
 ```
-file    Ragestar.exe  (application binary inside the installer)
+file    Vipercode.exe  (application binary inside the installer)
 sha256  3dda8e6a3d82634e5f7c749238ca5701cd3cb7b60f9ee85e122295c55d93bb1d
 size    246,924,288 bytes
 result  0/68 engines, scanned 9 November 2026
@@ -39,11 +39,11 @@ Do not trust a screenshot. Hash the file you actually downloaded and compare it 
 published in the release notes:
 
 ```powershell
-Get-FileHash .\Ragestar-Setup-2.2.9.exe -Algorithm SHA256
+Get-FileHash .\Vipercode-Setup-2.2.9.exe -Algorithm SHA256
 ```
 
 ```bash
-sha256sum Ragestar-Setup-2.2.9.exe
+sha256sum Vipercode-Setup-2.2.9.exe
 ```
 
 `SHA256SUMS.txt` is written over every attached artifact by the release workflow, so it covers
@@ -57,10 +57,10 @@ the download builds reputation. To run it: **More info -> Run anyway**. Before y
 hash:
 
 ```powershell
-(Get-FileHash .\Ragestar-Setup-2.2.9.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+(Get-FileHash .\Vipercode-Setup-2.2.9.exe -Algorithm SHA256).Hash.ToLowerInvariant()
 ```
 
-The value must match the line for `Ragestar-Setup-2.2.9.exe` in `SHA256SUMS.txt` on the
+The value must match the line for `Vipercode-Setup-2.2.9.exe` in `SHA256SUMS.txt` on the
 release. A signed build replaces this section with the certificate subject.
 
 ## Filling in the report (maintainer, once per release)
@@ -83,5 +83,5 @@ A report alone can be edited; a hash cannot be made to match a different file.
 - A report is not a warranty. It records what a set of engines said about one file at one
   moment. The SHA-256 and the source in this repository are the durable evidence.
 - The engine binary is downloaded from the npm registry at build time and is covered by the
-  same installer hash. Its version is pinned by `RAGESTAR_CLI_VERSION` and recorded in
+  same installer hash. Its version is pinned by `VIPERCODE_CLI_VERSION` and recorded in
   `packages/desktop/resources/opencode-cli.version`.

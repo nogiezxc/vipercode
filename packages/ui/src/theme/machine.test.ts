@@ -15,7 +15,7 @@ import {
 } from "./machine"
 import type { DesktopTheme } from "./types"
 
-const bundled = new Set(["ragestar", "dracula", "nord", "tokyonight"])
+const bundled = new Set(["vipercode", "dracula", "nord", "tokyonight"])
 
 function theme(id: string): DesktopTheme {
   const variant = {
@@ -33,7 +33,7 @@ function theme(id: string): DesktopTheme {
   return { name: id, id, light: variant, dark: variant }
 }
 
-const ragestarTheme = theme("ragestar")
+const vipercodeTheme = theme("vipercode")
 
 const dracula = theme("dracula")
 
@@ -45,10 +45,10 @@ const midnight = theme("acme:midnight")
 
 function start(input: { themeId?: string; scheme?: ColorScheme; systemMode?: ResolvedMode } = {}) {
   return createThemeState({
-    themeId: input.themeId ?? "ragestar",
+    themeId: input.themeId ?? "vipercode",
     scheme: input.scheme ?? "dark",
     systemMode: input.systemMode ?? "dark",
-    defaultTheme: ragestarTheme,
+    defaultTheme: vipercodeTheme,
     bundled,
   })
 }
@@ -86,7 +86,7 @@ test("a system light/dark flip keeps a previewed scheme until the preview follow
     scheme: "light",
   })
 
-  expect(applied(previewed.effects)).toEqual([{ id: "ragestar", mode: "light", scheme: "light" }])
+  expect(applied(previewed.effects)).toEqual([{ id: "vipercode", mode: "light", scheme: "light" }])
 
   const flipped = run(
     previewed.state,
@@ -100,9 +100,9 @@ test("a system light/dark flip keeps a previewed scheme until the preview follow
 
   const system = run(flipped.state, { type: "preview.scheme", scheme: "system" })
 
-  expect(applied(system.effects)).toEqual([{ id: "ragestar", mode: "dark", scheme: "system" }])
+  expect(applied(system.effects)).toEqual([{ id: "vipercode", mode: "dark", scheme: "system" }])
   expect(applied(run(system.state, { type: "system.mode.changed", mode: "light" }).effects)).toEqual([
-    { id: "ragestar", mode: "light", scheme: "system" },
+    { id: "vipercode", mode: "light", scheme: "system" },
   ])
 })
 
@@ -114,8 +114,8 @@ test("a previewed system scheme follows the system even when the saved scheme is
   )
 
   expect(applied(result.effects)).toEqual([
-    { id: "ragestar", mode: "dark", scheme: "system" },
-    { id: "ragestar", mode: "light", scheme: "system" },
+    { id: "vipercode", mode: "dark", scheme: "system" },
+    { id: "vipercode", mode: "light", scheme: "system" },
   ])
 })
 
@@ -128,7 +128,7 @@ test("registrations, settling and a finished load keep a preview on screen", () 
 
   const previewed = run(
     initial.state,
-    { type: "preview.theme", id: "ragestar" },
+    { type: "preview.theme", id: "vipercode" },
     { type: "preview.scheme", scheme: "light" },
   )
 
@@ -170,16 +170,16 @@ test("another tab's theme choice becomes the saved theme behind a preview", () =
 test("a saved theme that finishes loading after cancel and a new preview stays behind the new preview", () => {
   const result = run(
     start({ themeId: "nord" }).state,
-    { type: "preview.theme", id: "ragestar" },
+    { type: "preview.theme", id: "vipercode" },
     { type: "preview.cancelled" },
-    { type: "preview.theme", id: "ragestar" },
+    { type: "preview.theme", id: "vipercode" },
   )
 
   const loaded = run(result.state, { type: "theme.loaded", id: "nord", attempt: 1, theme: nord })
 
-  expect(applied(result.effects)).toEqual([{ id: "ragestar", mode: "dark", scheme: "dark" }])
+  expect(applied(result.effects)).toEqual([{ id: "vipercode", mode: "dark", scheme: "dark" }])
   expect(applied(loaded.effects)).toEqual([])
-  expect(selectThemeId(loaded.state, bundled)).toBe("ragestar")
+  expect(selectThemeId(loaded.state, bundled)).toBe("vipercode")
 })
 
 test("selecting a theme ends its preview, and the previewed theme's late load does not paint", () => {
@@ -187,11 +187,11 @@ test("selecting a theme ends its preview, and the previewed theme's late load do
     start({ themeId: "nord" }).state,
     { type: "theme.loaded", id: "nord", attempt: 1, theme: nord },
     { type: "preview.theme", id: "dracula" },
-    { type: "theme.selected", id: "ragestar" },
+    { type: "theme.selected", id: "vipercode" },
   )
 
   expect(selected.state.status).toBe("committed")
-  expect(applied(selected.effects).at(-1)).toEqual({ id: "ragestar", mode: "dark", scheme: "dark" })
+  expect(applied(selected.effects).at(-1)).toEqual({ id: "vipercode", mode: "dark", scheme: "dark" })
 
   const late = run(selected.state, { type: "theme.loaded", id: "dracula", attempt: 2, theme: dracula })
 
@@ -204,11 +204,11 @@ test("selecting a theme keeps a previewed scheme", () => {
     start().state,
     { type: "preview.theme", id: "dracula" },
     { type: "preview.scheme", scheme: "light" },
-    { type: "theme.selected", id: "ragestar" },
+    { type: "theme.selected", id: "vipercode" },
   )
 
   expect(result.state.status === "previewing" && result.state.preview).toEqual({ scheme: "light" })
-  expect(applied(result.effects)).toEqual([{ id: "ragestar", mode: "light", scheme: "light" }])
+  expect(applied(result.effects)).toEqual([{ id: "vipercode", mode: "light", scheme: "light" }])
 })
 
 test("previews never touch storage; committing saves both axes without painting again", () => {
@@ -247,7 +247,7 @@ test("a plugin theme withdrawn and registered again caches both variants again",
 
   expect(withdrawn.effects).toEqual([
     { type: "clear-cache" },
-    expect.objectContaining({ type: "apply-theme", id: "ragestar" }),
+    expect.objectContaining({ type: "apply-theme", id: "vipercode" }),
   ])
 
   const restored = run(withdrawn.state, { type: "theme.registered", theme: midnight })
@@ -259,7 +259,7 @@ test("a plugin theme withdrawn and registered again caches both variants again",
 })
 
 test("mode and theme id follow a preview and return on cancel; the saved scheme does not", () => {
-  const state = start({ themeId: "ragestar", scheme: "dark" }).state
+  const state = start({ themeId: "vipercode", scheme: "dark" }).state
   const previewed = run(state, { type: "preview.scheme", scheme: "light" }, { type: "preview.theme", id: "dracula" })
 
   expect([
@@ -272,7 +272,7 @@ test("mode and theme id follow a preview and return on cancel; the saved scheme 
 
   expect([selectMode(cancelled), selectThemeId(cancelled, bundled), selectColorScheme(cancelled)]).toEqual([
     "dark",
-    "ragestar",
+    "vipercode",
     "dark",
   ])
 
@@ -292,8 +292,8 @@ test("a slow import shows the default theme, keeps the cached colors, and still 
     attempt: 1,
   })
 
-  expect(selectThemeId(slow.state, bundled)).toBe("ragestar")
-  expect(slow.effects).toEqual([expect.objectContaining({ type: "apply-theme", id: "ragestar" })])
+  expect(selectThemeId(slow.state, bundled)).toBe("vipercode")
+  expect(slow.effects).toEqual([expect.objectContaining({ type: "apply-theme", id: "vipercode" })])
   expect(selectThemesLoading(slow.state)).toBe(false)
 
   const late = run(slow.state, { type: "theme.loaded", id: "tokyonight", attempt: 1, theme: tokyonight })
@@ -313,10 +313,10 @@ test("a failed import shows the default theme, keeps the cached colors, and load
     attempt: 1,
   })
 
-  expect(selectThemeId(failed.state, bundled)).toBe("ragestar")
+  expect(selectThemeId(failed.state, bundled)).toBe("vipercode")
   expect(failed.effects).toEqual([
     { type: "cancel-load-timer", attempt: 1 },
-    expect.objectContaining({ type: "apply-theme", id: "ragestar" }),
+    expect.objectContaining({ type: "apply-theme", id: "vipercode" }),
   ])
 
   const late = run(failed.state, { type: "theme.loaded", id: "tokyonight", attempt: 1, theme: tokyonight })
@@ -397,7 +397,7 @@ test("withdrawing a previewed plugin theme ends the preview; a replaced theme ig
   const withdrawn = run(previewed.state, { type: "theme.unregistered", theme: midnight })
 
   expect(withdrawn.state.status).toBe("committed")
-  expect(applied(withdrawn.effects)).toEqual([{ id: "ragestar", mode: "dark", scheme: "dark" }])
+  expect(applied(withdrawn.effects)).toEqual([{ id: "vipercode", mode: "dark", scheme: "dark" }])
 
   const replacement = theme("acme:midnight")
   const replaced = run(previewed.state, { type: "theme.registered", theme: replacement })
@@ -415,10 +415,10 @@ test("a saved plugin theme keeps the cached colors until plugins settle without 
 
   const settled = run(initial.state, { type: "settled" })
 
-  expect(selectThemeId(settled.state, bundled)).toBe("ragestar")
+  expect(selectThemeId(settled.state, bundled)).toBe("vipercode")
   expect(settled.effects).toEqual([
     { type: "clear-cache" },
-    expect.objectContaining({ type: "apply-theme", id: "ragestar" }),
+    expect.objectContaining({ type: "apply-theme", id: "vipercode" }),
   ])
 })
 
@@ -448,16 +448,16 @@ test("events that change nothing return the same state", () => {
   const previewing = run(state, { type: "preview.scheme", scheme: "light" }).state
 
   const unchanged: [ThemeMachineState, ThemeEvent][] = [
-    [state, { type: "theme.selected", id: "ragestar" }],
+    [state, { type: "theme.selected", id: "vipercode" }],
     [state, { type: "scheme.selected", scheme: "dark" }],
     [state, { type: "preview.theme", id: "missing" }],
     [state, { type: "preview.committed" }],
     [state, { type: "preview.cancelled" }],
     [state, { type: "theme.registered", theme: midnight }],
-    [state, { type: "theme.unregistered", theme: ragestarTheme }],
+    [state, { type: "theme.unregistered", theme: vipercodeTheme }],
     [state, { type: "settled" }],
     [state, { type: "system.mode.changed", mode: "dark" }],
-    [state, { type: "storage.theme.changed", id: "ragestar" }],
+    [state, { type: "storage.theme.changed", id: "vipercode" }],
     [state, { type: "storage.scheme.changed", scheme: "dark" }],
     [state, { type: "theme.loaded", id: "nord", attempt: 9, theme: nord }],
     [state, { type: "theme.load.failed", id: "nord", attempt: 9 }],

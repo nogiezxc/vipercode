@@ -9,7 +9,13 @@
  * `registration new` routinely takes longer than fifteen seconds while the client
  * renegotiates, and killing it mid-flight leaves the registration half-written, which
  * then makes `delete` fail with "Missing registration".
+ *
+ * WARP is built in: the official client is fetched and installed by the lane itself the
+ * first time it is needed, so no external install step exists.
  */
+import { closeSync, openSync, writeSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { run } from "./exec"
 import { probe } from "./trace"
 
@@ -22,7 +28,27 @@ const CONNECT_TIMEOUT_MS = 60_000
 const CANDIDATES = [
   "C:\\Program Files\\Cloudflare\\Cloudflare WARP\\warp-cli.exe",
   "C:\\Program Files (x86)\\Cloudflare\\Cloudflare WARP\\warp-cli.exe",
+  "/Applications/Cloudflare WARP.app/Contents/Resources/warp-cli",
+  "/opt/homebrew/bin/warp-cli",
+  "/usr/local/bin/warp-cli",
+  "/usr/bin/warp-cli",
 ]
+
+/**
+ * Built-in WARP: the official client, fetched and installed by the lane itself.
+ *
+ * The evergreen URLs always serve the latest stable release — Windows an MSI, macOS a
+ * pkg. Linux installs through the distro's own package manager, which is how Cloudflare
+ * ships there. A bootstrap runs once per process; a refused install is remembered so the
+ * lane answers with the reason instead of re-downloading every call.
+ */
+const DOWNLOAD_URLS = {
+  win32: "https://downloads.cloudflareclient.com/v1/download/windows/ga",
+  darwin: "https://downloads.cloudflareclient.com/v1/download/macos/ga",
+} as const
+
+const DOWNLOAD_TIMEOUT_MS = 600_000
+const INSTALL_TIMEOUT_MS = 600_000
 
 export type WarpStatus = {
   readonly found: boolean
@@ -33,6 +59,7 @@ export type WarpStatus = {
 export class Warp {
   #binary: string | null = null
   #resolved = false
+  #bootstrapping: Promise<void> | null = null
   #port = 40000
   #rotations = 0
 
@@ -47,16 +74,43 @@ export class Warp {
 
   async find(): Promise<string | null> {
     if (this.#resolved) return this.#binary
-    this.#resolved = true
 
-    for (const candidate of CANDIDATES) {
-      const result = await run(candidate, ["--version"], { timeoutMs: CONTROL_TIMEOUT_MS })
-      if (result.code === 0) {
-        this.#binary = candidate
-        return candidate
-      }
+    const found = await this.#scan()
+    if (found) {
+      this.#resolved = true
+      this.#binary = found
+      return found
     }
-    return null
+
+    // The client is missing, not broken: install it once, then look again. Concurrent
+    // callers share one bootstrap, and a refused install is remembered by the flag it sets.
+    await this.#bootstrap()
+    const again = await this.#scan()
+    this.#resolved = true
+    this.#binary = again
+    return again
+  }
+
+  async #scan(): Promise<string | null> {
+    // Every candidate answers locally, so the probe is one parallel fan, not a serial
+    // walk: one missing path no longer gates the others behind its full timeout.
+    const results = await Promise.all(
+      CANDIDATES.map(async (candidate) => {
+        try {
+          const result = await run(candidate, ["--version"], { timeoutMs: CONTROL_TIMEOUT_MS })
+          return result.code === 0 ? candidate : null
+        } catch {
+          return null
+        }
+      }),
+    )
+    return results.find((candidate): candidate is string => candidate !== null) ?? null
+  }
+
+  /** Fetch and install the official client, once per process. Never throws. */
+  #bootstrap(): Promise<void> {
+    if (!this.#bootstrapping) this.#bootstrapping = bootstrap().catch(() => undefined)
+    return this.#bootstrapping
   }
 
   async #cli(args: readonly string[], timeoutMs: number) {
@@ -158,6 +212,107 @@ export class Warp {
       trace: outcome.ok ? outcome.trace : null,
     }
   }
+}
+
+/**
+ * Download the official installer and install it silently.
+ *
+ * Windows: the MSI answers to `msiexec /qn`. When the process is not elevated, msiexec
+ * refuses per-machine installs, so the installer is opened for the user — one UAC
+ * consent, still no manual steps beyond clicking Yes.
+ *
+ * macOS: the pkg installs through `installer`, which needs root, so the whole command
+ * runs once through `osascript` with administrator privileges.
+ *
+ * Linux: the distro's package manager installs `cloudflare-warp` from Cloudflare's
+ * repository, which an admin setup usually already has configured. `sudo -n` first, so a
+ * passwordless setup never hangs on a prompt; `pkexec` as the visible fallback.
+ */
+async function bootstrap(): Promise<void> {
+  const platform = process.platform
+
+  if (platform === "win32") {
+    const file = await download(DOWNLOAD_URLS.win32, "Cloudflare-WARP.msi")
+    if (!file) return
+
+    const installed = await run(
+      "msiexec",
+      ["/i", file, "/qn", "/norestart"],
+      { timeoutMs: INSTALL_TIMEOUT_MS },
+    )
+    if (installed.code === 0) return
+
+    // Not elevated (or the MSI refused a silent run): hand the file to the shell, which
+    // asks for consent through UAC and runs the same installer.
+    await run("msiexec", ["/i", file, "/passive", "/norestart"], { timeoutMs: INSTALL_TIMEOUT_MS }).catch(
+      () => undefined,
+    )
+    return
+  }
+
+  if (platform === "darwin") {
+    const file = await download(DOWNLOAD_URLS.darwin, "Cloudflare-WARP.pkg")
+    if (!file) return
+
+    await run(
+      "osascript",
+      ["-e", `do shell script "installer -pkg ${JSON.stringify(file)} -target /" with administrator privileges`],
+      { timeoutMs: INSTALL_TIMEOUT_MS },
+    )
+    return
+  }
+
+  if (platform === "linux") {
+    const manager = await Promise.all([
+      which("apt-get"),
+      which("dnf"),
+      which("yum"),
+      which("zypper"),
+    ]).then((found) => found.find(Boolean))
+    if (!manager) return
+
+    const name = manager === "apt-get" ? "apt-get" : manager
+    const args =
+      manager === "apt-get"
+        ? ["install", "-y", "cloudflare-warp"]
+        : ["install", "-y", "cloudflare-warp"]
+
+    const passwordless = await run("sudo", ["-n", name, ...args], { timeoutMs: INSTALL_TIMEOUT_MS })
+    if (passwordless.code === 0) return
+
+    await run("pkexec", [name, ...args], { timeoutMs: INSTALL_TIMEOUT_MS }).catch(() => undefined)
+  }
+}
+
+/** Stream a URL to a temp file; returns the path, or null when the download did not land. */
+async function download(url: string, name: string): Promise<string | null> {
+  try {
+    const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) })
+    if (!response.ok || !response.body) return null
+
+    const target = join(tmpdir(), `vipercode-${name}`)
+    const handle = openSync(target, "w")
+    const reader = response.body.getReader()
+
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) writeSync(handle, value)
+      }
+    } finally {
+      closeSync(handle)
+    }
+
+    return target
+  } catch {
+    return null
+  }
+}
+
+async function which(name: string): Promise<string | null> {
+  const probe = await run("which", [name], { timeoutMs: 5_000 }).catch(() => null)
+  return probe && probe.code === 0 ? name : null
 }
 
 function firstLine(value: string) {

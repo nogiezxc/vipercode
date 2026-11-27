@@ -6,8 +6,8 @@
  * window ran out without the renderer having to interpret an error toast.
  *
  * Polling rather than `fs.watch`: the CLI rotates files and rewrites them, and a watcher on
- * a replaced inode silently stops delivering. A stat every couple of seconds costs nothing
- * and always finds the file that is actually being written.
+ * a replaced inode silently stops delivering. A stat every second costs nothing and always
+ * finds the file that is actually being written.
  */
 import { readdirSync, readSync, closeSync, openSync, statSync } from "node:fs"
 import { homedir } from "node:os"
@@ -42,7 +42,7 @@ function resolveLogDirectory(): string | null {
   return null
 }
 
-const POLL_MS = 2_000
+const POLL_MS = 1_000
 /** A log line longer than this is truncated; only the marker at the front matters. */
 const MAX_BYTES_PER_READ = 64 * 1024
 

@@ -3,7 +3,7 @@ import type { DesktopTheme } from "@opencode/ui/theme/types"
 import { desktopZoomLevels } from "@opencode/app/desktop-menu"
 import { nativeTheme, type BrowserWindowConstructorOptions } from "electron"
 import { Predicate } from "effect"
-import owlThemeJson from "../../../../ui/src/theme/themes/ragestar.json"
+import owlThemeJson from "../../../../ui/src/theme/themes/vipercode.json"
 import { BACKGROUND_COLOR_KEY, ZOOM_LEVEL_KEY } from "../storage/keys"
 import { getStore } from "../storage/store"
 

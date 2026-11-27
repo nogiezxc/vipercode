@@ -49,6 +49,7 @@ import { composerModelLabelKey, composerModelLabels, composerProviderName } from
 import { useProviders } from "@/providers/catalog/providers"
 import { SubagentBar } from "./subagent-bar"
 import { createSessionRequestModel } from "../requests/model"
+import { createAutoContinue } from "../auto-continue"
 import type { Region } from "@/runtime/plugin/panels"
 import { SessionLocationMissing } from "./location-missing"
 import { SessionPluginPills } from "./plugin-pills"
@@ -73,6 +74,10 @@ export function createActiveSessionRegion(input: {
   const platform = usePlatform()
   const prompt = useComposerState()
   const state = createSessionRequestModel()
+
+  // A limit the engine just paid for resends its own continue: the turn keeps going on the
+  // new exit without the user typing anything.
+  createAutoContinue(input.session)
   const controls = createComposerControls()
   let promptRef: HTMLDivElement | undefined
 
@@ -262,6 +267,12 @@ export function createActiveSessionRegion(input: {
       if (!sessionID || event.data.sessionID !== sessionID) return
 
       if (type !== "provider.free-limit" && type !== "provider.go-limit") return
+
+      // An armed engine keeps the turn going itself; handing the text back would race the
+      // automatic resend and put a duplicate prompt in the composer.
+      const egressState = platform.egress?.state()
+      const egressSettings = platform.egress?.settings()
+      if (egressState?.armed && egressSettings?.autoRecover && egressSettings?.watchLimits && egressSettings?.quotaRotates) return
 
       if (recalled.has(event.data.assistantMessageID)) return
       recalled.add(event.data.assistantMessageID)

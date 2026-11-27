@@ -14,7 +14,7 @@ import { EgressPanel } from "@/shell/egress/panel"
  * Everything with a table in it stays in the panel. This block is a readout and three
  * controls, sized to the sidebar, so a rotation never needs a settings screen.
  */
-export function RagestarEgress() {
+export function VipercodeEgress() {
   const platform = usePlatform()
   const dialog = useDialog()
   const language = useLanguage()
@@ -75,17 +75,17 @@ export function RagestarEgress() {
 
   return (
     <Show when={platform.egress}>
-      <section data-slot="ragestar-egress" data-phase={state()?.phase ?? "idle"}>
-        <header data-slot="ragestar-block-head">
-          <span data-slot="ragestar-phase-dot" data-phase={state()?.phase ?? "idle"} aria-hidden="true" />
+      <section data-slot="vipercode-egress" data-phase={state()?.phase ?? "idle"}>
+        <header data-slot="vipercode-block-head">
+          <span data-slot="vipercode-phase-dot" data-phase={state()?.phase ?? "idle"} aria-hidden="true" />
           <span>{language.t("shell.egress.title")}</span>
-          <span data-slot="ragestar-block-note" data-truncate="">
+          <span data-slot="vipercode-block-note" data-truncate="">
             {state() ? phaseLabel(state()!) : language.t("shell.egress.loading")}
             {working() && elapsed() > 0 ? ` ${elapsed()}s` : ""}
           </span>
           <button
             type="button"
-            data-slot="ragestar-icon"
+            data-slot="vipercode-icon"
             data-push=""
             title={language.t("shell.egress.open")}
             aria-label={language.t("shell.egress.open")}
@@ -95,50 +95,50 @@ export function RagestarEgress() {
           </button>
         </header>
 
-        <div data-slot="ragestar-egress-trace">
+        <div data-slot="vipercode-egress-trace">
           <Show
             when={state()?.trace}
             fallback={
-              <span data-slot="ragestar-egress-ip" data-muted="">
+              <span data-slot="vipercode-egress-ip" data-muted="">
                 {language.t("shell.egress.empty")}
               </span>
             }
           >
             {(trace) => (
               <>
-                <span data-slot="ragestar-egress-ip" title={trace().ip}>
+                <span data-slot="vipercode-egress-ip" title={trace().ip}>
                   {trace().ip}
                 </span>
                 <Show when={trace().loc}>
-                  <span data-slot="ragestar-egress-loc">{trace().loc}</span>
+                  <span data-slot="vipercode-egress-loc">{trace().loc}</span>
                 </Show>
               </>
             )}
           </Show>
         </div>
 
-        <div data-slot="ragestar-lanes" role="group" aria-label={language.t("shell.egress.lane")}>
+        <div data-slot="vipercode-lanes" role="group" aria-label={language.t("shell.egress.lane")}>
           <For each={infiniteLanes}>
             {(target) => (
               <button
                 type="button"
-                data-slot="ragestar-lane"
+                data-slot="vipercode-lane"
                 data-active={target === lane() ? "" : undefined}
                 aria-pressed={target === lane()}
                 title={language.t("shell.egress.laneHint", { lane: laneLabel(target) })}
                 onClick={() => void engine()?.setLane(target)}
               >
-                <span data-slot="ragestar-live-dot" data-state={dot(target)} aria-hidden="true" />
+                <span data-slot="vipercode-live-dot" data-state={dot(target)} aria-hidden="true" />
                 {laneLabel(target)}
               </button>
             )}
           </For>
         </div>
 
-        <div data-slot="ragestar-egress-actions">
+        <div data-slot="vipercode-egress-actions">
           <button
             type="button"
-            data-slot="ragestar-rotate"
+            data-slot="vipercode-rotate"
             disabled={busy() || working() || !state()}
             title={language.t("shell.egress.rotateHint")}
             onClick={() => void rotate()}
@@ -150,7 +150,7 @@ export function RagestarEgress() {
           </button>
           <button
             type="button"
-            data-slot="ragestar-arm"
+            data-slot="vipercode-arm"
             data-armed={state()?.armed ? "" : undefined}
             aria-pressed={state()?.armed ?? false}
             title={language.t("shell.egress.armHint")}
@@ -162,13 +162,13 @@ export function RagestarEgress() {
         </div>
 
         <Show when={state()?.watch}>
-          <p data-slot="ragestar-egress-watch" title={state()!.watch}>
+          <p data-slot="vipercode-egress-watch" title={state()!.watch}>
             {state()!.watch}
           </p>
         </Show>
 
         <Show when={state()?.phase === "error" && state()?.lastError}>
-          <p data-slot="ragestar-egress-error" title={state()!.lastError}>
+          <p data-slot="vipercode-egress-error" title={state()!.lastError}>
             {state()!.lastError}
           </p>
         </Show>

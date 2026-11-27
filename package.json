@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "ragestar",
+  "name": "vipercode",
   "description": "Desktop AI client with multi-lane egress and session isolation",
   "version": "2.2.9",
   "private": true,
@@ -135,14 +135,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/rajwardhanspimple/RageCode"
+    "url": "https://github.com/rajwardhanspimple/ViperCode"
   },
-  "homepage": "https://github.com/rajwardhanspimple/RageCode",
+  "homepage": "https://github.com/rajwardhanspimple/ViperCode",
   "bugs": {
-    "url": "https://github.com/rajwardhanspimple/RageCode/issues"
+    "url": "https://github.com/rajwardhanspimple/ViperCode/issues"
   },
   "author": {
-    "name": "ragestar"
+    "name": "vipercode"
   },
   "license": "MIT",
   "prettier": {

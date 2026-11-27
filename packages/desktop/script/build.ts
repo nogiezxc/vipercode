@@ -7,14 +7,14 @@ import { verifyBundles } from "./verify-bundles"
 
 // Prepares resources/ (icons, metainfo, the bundled CLI) for OPENCODE_CHANNEL and builds the app into out/.
 // The CLI comes from ../cli/dist when it holds the target; otherwise dev downloads the published dev CLI,
-// beta the beta CLI, and prod fails unless RAGESTAR_CLI_VERSION pins a published CLI for the release.
+// beta the beta CLI, and prod fails unless VIPERCODE_CLI_VERSION pins a published CLI for the release.
 const dir = path.resolve(import.meta.dir, "..")
 
 const cli = path.resolve(dir, "../cli/dist")
 
 const channel = resolveChannel()
 
-const pinnedCli = process.env.RAGESTAR_CLI_VERSION?.trim()
+const pinnedCli = process.env.VIPERCODE_CLI_VERSION?.trim()
 
 process.chdir(dir)
 
@@ -25,7 +25,7 @@ await $`bun ./script/copy-metainfo.ts ${channel}`
 const built = await exists(path.join(cli, getCurrentCli().package.replace("@opencode/", "")))
 
 if (channel === "prod" && !built && !pinnedCli)
-  throw new Error(`Production desktop builds bundle the CLI from ${cli}; build it first or set RAGESTAR_CLI_VERSION`)
+  throw new Error(`Production desktop builds bundle the CLI from ${cli}; build it first or set VIPERCODE_CLI_VERSION`)
 
 if (built) await copyBuiltCliToResources(cli)
 
@@ -33,7 +33,7 @@ if (!built) await downloadCliToResources(channel === "beta" ? "beta" : undefined
 
 // The pinned engine must still serve what the window calls. A release that bundles an engine with a
 // dropped route would break every install before adoption ever runs, so it stops here instead.
-if (process.env.RAGESTAR_ENGINE_GATE !== "off") {
+if (process.env.VIPERCODE_ENGINE_GATE !== "off") {
   const { bundledVersion, verifyBundledEngine } = await import("./engine-contract")
   const resources = path.join(dir, "resources")
   const result = await verifyBundledEngine({

@@ -7,7 +7,7 @@ import { tabKey, useTabs, type Tab } from "@/shell/tabs/tabs"
 import { sessionTabTitle } from "@/shell/titlebar/tab-title"
 import { useLanguage } from "@/runtime/i18n/language"
 import { OwlMark } from "./owl"
-import "./ragestar.css"
+import "./vipercode.css"
 import "./owl-tokens.css"
 
 /**
@@ -18,7 +18,7 @@ import "./owl-tokens.css"
  * one the eye wants at the top. Sessions come from the tab store, so a row opens exactly
  * what the tab strip opens.
  */
-export function RagestarSidebar() {
+export function VipercodeSidebar() {
   // The build channel, not a fixed word: a release build carries no channel badge at all.
   const channel = import.meta.env.VITE_OPENCODE_CHANNEL ?? "dev"
   const tabs = useTabs()
@@ -56,45 +56,45 @@ export function RagestarSidebar() {
   }
 
   return (
-    <aside data-slot="ragestar-sidebar">
-      <header data-slot="ragestar-head">
-        <span data-slot="ragestar-logo">
+    <aside data-slot="vipercode-sidebar">
+      <header data-slot="vipercode-head">
+        <span data-slot="vipercode-logo">
           <OwlMark size={20} />
         </span>
-        <span data-slot="ragestar-wordmark">Ragestar</span>
+        <span data-slot="vipercode-wordmark">Vipercode</span>
         <Show when={channel !== "prod"}>
-          <span data-slot="ragestar-beta">
+          <span data-slot="vipercode-beta">
             {language.t(channel === "beta" ? "shell.channel.beta" : "shell.channel.dev")}
           </span>
         </Show>
       </header>
 
-      <div data-slot="ragestar-actions">
-        <button type="button" data-slot="ragestar-new" onClick={() => command.trigger("tab.new")}>
+      <div data-slot="vipercode-actions">
+        <button type="button" data-slot="vipercode-new" onClick={() => command.trigger("tab.new")}>
           <Icon name="plus" />
           <span>{language.t("shell.sidebar.new")}</span>
         </button>
-        <button type="button" data-slot="ragestar-search" onClick={() => command.trigger("sessions.search")}>
+        <button type="button" data-slot="vipercode-search" onClick={() => command.trigger("sessions.search")}>
           <Icon name="magnifying-glass" />
           <span>{language.t("shell.sidebar.search")}</span>
           <kbd>{command.keybind("sessions.search")}</kbd>
         </button>
       </div>
 
-      <div data-slot="ragestar-section-head">
+      <div data-slot="vipercode-section-head">
         <button
           type="button"
-          data-slot="ragestar-section-grow"
+          data-slot="vipercode-section-grow"
           data-open={open() ? "" : undefined}
           onClick={() => setOpen(!open())}
         >
           <Icon name="chevron-down" />
           <span>{language.t("shell.sidebar.queue")}</span>
         </button>
-        <span data-slot="ragestar-count">{rows().length}</span>
+        <span data-slot="vipercode-count">{rows().length}</span>
         <button
           type="button"
-          data-slot="ragestar-icon"
+          data-slot="vipercode-icon"
           title={language.t("shell.sidebar.filter")}
           aria-label={language.t("shell.sidebar.filter")}
           onClick={() => command.trigger("sessions.search")}
@@ -104,11 +104,11 @@ export function RagestarSidebar() {
       </div>
 
       <Show when={open()}>
-        <div data-slot="ragestar-sessions">
+        <div data-slot="vipercode-sessions">
           <For each={rows()}>
             {(tab, index) => (
               <div
-                data-slot="ragestar-row"
+                data-slot="vipercode-row"
                 data-active={active(tab) ? "" : undefined}
                 data-owl-talon={active(tab) ? "" : undefined}
                 role="button"
@@ -121,16 +121,16 @@ export function RagestarSidebar() {
                   select(tab)
                 }}
               >
-                <span data-slot="ragestar-row-index" aria-hidden="true">
+                <span data-slot="vipercode-row-index" aria-hidden="true">
                   {String(index() + 1).padStart(2, "0")}
                 </span>
-                <span data-slot="ragestar-row-dot" data-active={active(tab) ? "" : undefined} aria-hidden="true" />
-                <span data-slot="ragestar-row-title" title={label(tab)}>
+                <span data-slot="vipercode-row-dot" data-active={active(tab) ? "" : undefined} aria-hidden="true" />
+                <span data-slot="vipercode-row-title" title={label(tab)}>
                   {label(tab)}
                 </span>
                 <button
                   type="button"
-                  data-slot="ragestar-row-close"
+                  data-slot="vipercode-row-close"
                   title={language.t("shell.sidebar.closeTitle")}
                   aria-label={language.t("shell.sidebar.close", { title: label(tab) })}
                   onClick={(event) => {
@@ -144,13 +144,13 @@ export function RagestarSidebar() {
             )}
           </For>
           <Show when={rows().length === 0}>
-            <p data-slot="ragestar-empty">{language.t("shell.sidebar.empty")}</p>
+            <p data-slot="vipercode-empty">{language.t("shell.sidebar.empty")}</p>
           </Show>
         </div>
       </Show>
 
-      <div data-slot="ragestar-sidebar-bottom">
-        <span data-slot="ragestar-queue-foot">
+      <div data-slot="vipercode-sidebar-bottom">
+        <span data-slot="vipercode-queue-foot">
           <span>{narrow() ? "" : language.plural("shell.sidebar.open", rows().length)}</span>
           <span data-mono="">{language.plural("shell.sidebar.recent", tabs.closed.length)}</span>
         </span>
