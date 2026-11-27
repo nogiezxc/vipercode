@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Vipercode
+Exec=/opt/vipercode/ai.vipercode.desktop %U
+Terminal=false
+Type=Application
+Icon=ai.vipercode.desktop
+StartupWMClass=ai.vipercode.desktop
+NoDisplay=true
+Comment=vipercode desktop
+Categories=Development;

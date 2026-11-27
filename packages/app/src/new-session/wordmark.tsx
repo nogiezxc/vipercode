@@ -16,54 +16,62 @@ import {
 import "./wordmark.css"
 
 // Each letter in the 234×42 logo viewBox, with its counter shadow, stem, and bottom-centre pivot.
+// "VIPERCODE": nine glyphs on a 6×10 grid of 3px cells — 6px strokes, like the original
+// weight — one pitch tighter (22) so the lodger keeps its berth right of the last letter.
 const LETTERS = [
   {
     cx: 33,
-    weak: "M30 12H36V18H30Z",
-    fill: "var(--icon-base)",
-    stem: "M24 6H42V12H24Z M24 12H30V36H24Z M36 12H42V18H36Z M24 18H42V24H24Z M36 24H42V36H36Z",
-  },
-  {
-    cx: 57,
-    weak: "M54 15H60V21H54Z",
-    fill: "var(--icon-base)",
-    stem: "M54 6H60V9H54Z M51 9H63V15H51Z M48 15H54V21H48Z M60 15H66V21H60Z M48 21H66V27H48Z M48 27H54V36H48Z M60 27H66V36H60Z",
-  },
-  {
-    cx: 81,
-    weak: "M78 12H84V24H78Z",
-    fill: "var(--icon-base)",
-    stem: "M72 6H90V12H72Z M72 12H78V30H72Z M84 12H90V18H84Z M84 24H90V30H84Z M72 30H90V36H72Z",
-  },
-  {
-    cx: 105,
     weak: "",
     fill: "var(--icon-base)",
-    stem: "M96 6H114V12H96Z M96 12H102V18H96Z M96 18H114V24H96Z M96 24H102V30H96Z M96 30H114V36H96Z",
+    stem: "M27 6H33L37.5 36H31.5Z M45 6H39L34.5 36H40.5Z",
   },
   {
-    cx: 129,
+    cx: 55,
+    weak: "",
+    fill: "var(--icon-base)",
+    stem: "M49 6H67V12H49Z M55 12H61V30H55Z M49 30H67V36H49Z",
+  },
+  {
+    cx: 77,
+    weak: "M77 12H83V21H77Z",
+    fill: "var(--icon-base)",
+    stem: "M71 6H89V12H71Z M71 12H77V36H71Z M83 12H89V21H83Z M71 21H89V27H71Z",
+  },
+  {
+    cx: 99,
+    weak: "",
+    fill: "var(--icon-base)",
+    stem: "M93 6H111V12H93Z M93 12H99V36H93Z M93 18H111V24H93Z M93 30H111V36H93Z",
+  },
+  {
+    cx: 121,
+    weak: "M121 12H127V21H121Z",
+    fill: "var(--icon-base)",
+    stem: "M115 6H133V12H115Z M115 12H121V36H115Z M127 12H133V21H127Z M115 21H133V24H115Z M127 27H133V36H127Z",
+  },
+  {
+    cx: 143,
+    weak: "M143 15H149V27H143Z",
+    fill: "var(--icon-strong-base)",
+    stem: "M137 6H155V12H137Z M137 12H143V30H137Z M137 30H155V36H137Z",
+  },
+  {
+    cx: 165,
+    weak: "M165 15H171V27H165Z",
+    fill: "var(--icon-strong-base)",
+    stem: "M159 6H177V12H159Z M159 12H165V30H159Z M171 12H177V30H171Z M159 30H177V36H159Z",
+  },
+  {
+    cx: 187,
+    weak: "M187 15H193V27H187Z",
+    fill: "var(--icon-strong-base)",
+    stem: "M181 6H199V12H181Z M181 12H187V30H181Z M193 12H199V30H193Z M181 30H199V36H181Z",
+  },
+  {
+    cx: 209,
     weak: "",
     fill: "var(--icon-strong-base)",
-    stem: "M120 6H138V12H120Z M120 12H126V18H120Z M120 18H138V24H120Z M132 24H138V30H132Z M120 30H138V36H120Z",
-  },
-  {
-    cx: 153,
-    weak: "",
-    fill: "var(--icon-strong-base)",
-    stem: "M144 6H162V12H144Z M150 12H156V36H150Z",
-  },
-  {
-    cx: 177,
-    weak: "M174 15H180V21H174Z",
-    fill: "var(--icon-strong-base)",
-    stem: "M174 6H180V9H174Z M171 9H183V15H171Z M168 15H174V21H168Z M180 15H186V21H180Z M168 21H186V27H168Z M168 27H174V36H168Z M180 27H186V36H180Z",
-  },
-  {
-    cx: 201,
-    weak: "M198 12H204V18H198Z",
-    fill: "var(--icon-strong-base)",
-    stem: "M192 6H210V12H192Z M192 12H198V36H192Z M204 12H210V18H204Z M192 18H210V24H192Z M204 24H210V36H204Z",
+    stem: "M203 6H221V12H203Z M203 12H209V36H203Z M203 18H221V24H203Z M203 30H221V36H203Z",
   },
 ] as const
 
@@ -72,11 +80,11 @@ const W = 234
 
 const H = 42
 
-const HOLE = { x: 198, y: 15 }
+const HOLE = { x: 209, y: 15 }
 
-const REST = { x: 222, y: 21 }
+const REST = { x: 226, y: 21 }
 
-const PIN_SLOT = { x: 226.5, y: 10.5 }
+const PIN_SLOT = { x: 230.5, y: 10.5 }
 
 const GROUND = 36
 
@@ -243,7 +251,7 @@ function WordmarkLodger(props: {
                 <Show when={i() === LETTERS.length - 1}>
                   <rect
                     ref={notch}
-                    x="200.8"
+                    x="208.8"
                     y="8.4"
                     width="3.2"
                     height="3.2"
@@ -513,10 +521,10 @@ function mountLodger(
     c.pinY = lerp(PIN_SLOT.y, c.y - 11, clamp01(out / 7))
     c.pinRot = (c.x - REST.x) * 2.5
     c.pinScale = 1 + stress * 0.35
-    poses[7].x = (c.x - REST.x) * 0.12
-    poses[7].y = (c.y - REST.y) * 0.12
-    poses[7].sx = 1 + stress * 0.05
-    poses[7].sy = 1 + stress * 0.05
+    poses[8].x = (c.x - REST.x) * 0.12
+    poses[8].y = (c.y - REST.y) * 0.12
+    poses[8].sx = 1 + stress * 0.05
+    poses[8].sy = 1 + stress * 0.05
   }
 
   const snapIn = (dt: number) => {
@@ -619,7 +627,7 @@ function mountLodger(
     c.pinOpacity = t < 1.35 ? 1 : 0
 
     poses.forEach((p, i) => {
-      const start = (7 - i) * 0.08
+      const start = (8 - i) * 0.08
       const u = seg(t, start, start + 0.28)
       p.opacity = 1 - u
       p.x = 0
@@ -826,7 +834,7 @@ function mountLodger(
     }
 
     poses.forEach((p, i) => {
-      const start = 0.32 + (i / 7) * 0.48
+      const start = 0.32 + (i / 8) * 0.48
       const u = seg(t, start, start + 0.32)
       p.opacity = u
       p.x = 0

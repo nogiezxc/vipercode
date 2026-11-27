@@ -1,10 +1,10 @@
-RAGESTAR - LICENCE AND NOTICES
+VIPERCODE - LICENCE AND NOTICES
 
-Ragestar is an open-source network client. It is not affiliated with OpenCode. The default
+Vipercode is an open-source network client. It is not affiliated with OpenCode. The default
 presets are community-provided and users are responsible for complying with the Terms of
 Service of any API they connect to.
 
-Ragestar ships no provider endpoint, credential, or account. Provider entries come from a
+Vipercode ships no provider endpoint, credential, or account. Provider entries come from a
 local file you can edit or a community registry you choose to load; neither is a built-in
 feature, an endorsement, or a permission to use any service.
 
@@ -17,7 +17,7 @@ arising from the use of the software or from any service you connect it to.
 MIT License
 
 Copyright (c) 2025 opencode
-Copyright (c) 2026 ragestar contributors
+Copyright (c) 2026 vipercode contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -46,4 +46,4 @@ listed in the application's About > Third-party notices dialog. Those licences c
 apply. The bundled CLI engine is published by the upstream project and is redistributed
 unmodified; its version is recorded in resources/opencode-cli.version.
 
-Full notices: https://github.com/rajwardhanspimple/RageCode/blob/main/NOTICE.md
+Full notices: https://github.com/rajwardhanspimple/ViperCode/blob/main/NOTICE.md

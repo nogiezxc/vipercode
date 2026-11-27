@@ -1,6 +1,6 @@
 ;(function () {
   var key = "opencode-theme-id"
-  var themeId = localStorage.getItem(key) || "owl"
+  var themeId = localStorage.getItem(key) || "vipercode"
 
   var scheme = localStorage.getItem("opencode-color-scheme") || "system"
   var isDark = scheme === "dark" || (scheme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)
@@ -17,7 +17,7 @@
   var metas = document.querySelectorAll("meta[name='theme-color']")
   if (metas.length > 0) metas[0].setAttribute("content", isDark ? "#0b0a10" : "#f6f4ef")
 
-  if (themeId === "owl") return
+  if (themeId === "vipercode") return
 
   var css = localStorage.getItem("opencode-theme-css-" + mode)
   if (css) {

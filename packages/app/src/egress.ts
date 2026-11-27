@@ -137,7 +137,9 @@ export const infiniteDefaults: InfiniteSettings = {
   autoRecover: true,
   cooldownMs: 10_000,
   tries: 4,
-  rotateTimeoutMs: 60_000,
+  // A cold WARP re-registration routinely runs past a minute while the daemon
+  // renegotiates; a 60s budget kept calling real successes failures.
+  rotateTimeoutMs: 120_000,
   probeTimeoutMs: 8_000,
   resume: true,
   fallback: ["warp", "tor", "proxy"],

@@ -124,21 +124,33 @@ export class Warp {
 
     const result = await this.#cli(["status"], CONTROL_TIMEOUT_MS)
     const text = `${result.stdout}\n${result.stderr}`.trim()
-    const connected = /Status update:\s*Connected/i.test(text)
+    // "Status update: Connected" on older daemons, "Status: Connected" on newer ones,
+    // plain "Connected" on some builds — anything but the word "Disconnected" counts.
+    const connected = /(?<!dis)connected/i.test(text)
     return { found: true, connected, detail: text.split(/\r?\n/)[0] ?? "" }
   }
 
   /**
    * Put the daemon in proxy mode on `port`. Safe to call on every activation: the
-   * commands are idempotent and each one is time-bounded on its own.
+   * commands are idempotent and each one is time-bounded on its own. `full` repeats the
+   * transport choice; a rotation skips it — re-registration never changes the transport,
+   * and that extra daemon round-trip is dead time on the hot path.
    */
-  async prepare(port: number): Promise<string> {
+  async prepare(port: number, full = true): Promise<string> {
     this.#port = port
 
-    // MASQUE is the modern transport; the older WireGuard path needs a kernel driver.
-    await this.#cli(["tunnel", "protocol", "set", "MASQUE"], CONTROL_TIMEOUT_MS)
-    await this.#cli(["mode", "proxy"], CONTROL_TIMEOUT_MS)
-    await this.#cli(["proxy", "port", String(port)], CONTROL_TIMEOUT_MS)
+    if (full) {
+      // MASQUE is the modern transport; the older WireGuard path needs a kernel driver.
+      await this.#cli(["tunnel", "protocol", "set", "MASQUE"], CONTROL_TIMEOUT_MS)
+    }
+
+    // Mode and port are independent daemon settings; one round-trip instead of two.
+    const [mode, portSet] = await Promise.all([
+      this.#cli(["mode", "proxy"], CONTROL_TIMEOUT_MS),
+      this.#cli(["proxy", "port", String(port)], CONTROL_TIMEOUT_MS),
+    ])
+    if (mode.code !== 0) return firstLine(mode.stderr) || `mode proxy exited ${mode.code}`
+    if (portSet.code !== 0) return firstLine(portSet.stderr) || `proxy port exited ${portSet.code}`
 
     const connected = await this.#waitConnected(CONNECT_TIMEOUT_MS)
     if (connected) return ""
@@ -148,13 +160,13 @@ export class Warp {
 
   async #waitConnected(timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs
-    let delay = 250
+    let delay = 150
 
     while (Date.now() < deadline) {
       const status = await this.status()
       if (status.connected) return true
       await sleep(delay)
-      delay = Math.min(1_500, Math.round(delay * 1.5))
+      delay = Math.min(1_000, Math.round(delay * 1.5))
     }
     return false
   }
@@ -170,8 +182,8 @@ export class Warp {
   async rotate(): Promise<{ ok: boolean; error: string }> {
     if (!(await this.find())) return { ok: false, error: "warp-cli not installed" }
 
-    await this.#cli(["disconnect"], CONTROL_TIMEOUT_MS)
-
+    // No explicit disconnect: registration delete drops the tunnel with it, so this is
+    // one fewer daemon round-trip on every rotation.
     const removed = await this.#cli(["registration", "delete"], CONTROL_TIMEOUT_MS)
     if (removed.code !== 0 && !/missing registration/i.test(removed.stderr)) {
       return { ok: false, error: firstLine(removed.stderr) || `registration delete exited ${removed.code}` }
@@ -195,8 +207,9 @@ export class Warp {
 
     this.#rotations += 1
 
-    // Re-registration drops proxy mode, so it is re-applied before anything probes.
-    const prepared = await this.prepare(this.#port)
+    // Re-registration drops proxy mode, so it is re-applied before anything probes. The
+    // transport stays as set; a rotation only re-arms the proxy, not the whole prepare.
+    const prepared = await this.prepare(this.#port, false)
     if (prepared) return { ok: false, error: prepared }
 
     return { ok: true, error: "" }
