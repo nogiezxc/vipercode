@@ -179,30 +179,18 @@ export class Warp {
    * `new` failing because an old registration is "still around", is retried once after
    * a delete, because the daemon's own GC is not synchronous.
    */
-  async rotate(): Promise<{ ok: boolean; error: string }> {
+  async rotate(passes = 1): Promise<{ ok: boolean; error: string }> {
     if (!(await this.find())) return { ok: false, error: "warp-cli not installed" }
 
-    // No explicit disconnect: registration delete drops the tunnel with it, so this is
-    // one fewer daemon round-trip on every rotation.
-    const removed = await this.#cli(["registration", "delete"], CONTROL_TIMEOUT_MS)
-    if (removed.code !== 0 && !/missing registration/i.test(removed.stderr)) {
-      return { ok: false, error: firstLine(removed.stderr) || `registration delete exited ${removed.code}` }
-    }
-
-    let registered = await this.#cli(["registration", "new"], REGISTER_TIMEOUT_MS)
-
-    if (registered.code !== 0 && /still around/i.test(registered.stderr)) {
-      await this.#cli(["registration", "delete"], CONTROL_TIMEOUT_MS)
-      registered = await this.#cli(["registration", "new"], REGISTER_TIMEOUT_MS)
-    }
-
-    if (registered.code !== 0) {
-      return {
-        ok: false,
-        error: registered.timedOut
-          ? `registration new timed out after ${Math.round(REGISTER_TIMEOUT_MS / 1000)}s`
-          : firstLine(registered.stderr) || `registration new exited ${registered.code}`,
-      }
+    // A patch can spend more than one registration. The second pass exists because the
+    // daemon sometimes hands back a neighbouring address right after releasing one, so the
+    // exit the probe would sample is the exit the previous registration just left. Two
+    // registrations put a hold on it; the trace still decides whether it moved.
+    const rounds = Math.max(1, Math.floor(passes))
+    for (let pass = 0; pass < rounds; pass += 1) {
+      const failure = await this.#register()
+      if (failure) return { ok: false, error: failure }
+      if (pass + 1 < rounds) await sleep(1_500)
     }
 
     this.#rotations += 1
@@ -213,6 +201,38 @@ export class Warp {
     if (prepared) return { ok: false, error: prepared }
 
     return { ok: true, error: "" }
+  }
+
+  /**
+   * One delete-and-register cycle. Returns "" on success, the reason otherwise.
+   *
+   * `delete` failing with "Missing registration" is not an error — the daemon already has
+   * no registration, which is the state this call wants. The reverse case, `new` failing
+   * because an old registration is "still around", is retried once after a delete, because
+   * the daemon's own GC is not synchronous.
+   */
+  async #register(): Promise<string> {
+    // No explicit disconnect: registration delete drops the tunnel with it, so this is
+    // one fewer daemon round-trip on every rotation.
+    const removed = await this.#cli(["registration", "delete"], CONTROL_TIMEOUT_MS)
+    if (removed.code !== 0 && !/missing registration/i.test(removed.stderr)) {
+      return firstLine(removed.stderr) || `registration delete exited ${removed.code}`
+    }
+
+    let registered = await this.#cli(["registration", "new"], REGISTER_TIMEOUT_MS)
+
+    if (registered.code !== 0 && /still around/i.test(registered.stderr)) {
+      await this.#cli(["registration", "delete"], CONTROL_TIMEOUT_MS)
+      registered = await this.#cli(["registration", "new"], REGISTER_TIMEOUT_MS)
+    }
+
+    if (registered.code !== 0) {
+      return registered.timedOut
+        ? `registration new timed out after ${Math.round(REGISTER_TIMEOUT_MS / 1000)}s`
+        : firstLine(registered.stderr) || `registration new exited ${registered.code}`
+    }
+
+    return ""
   }
 
   /** True when the local proxy answers and the trace says WARP is carrying it. */
