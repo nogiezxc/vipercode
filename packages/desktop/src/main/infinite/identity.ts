@@ -55,12 +55,26 @@ function parse(raw: string): Fingerprint | null {
   }
 }
 
+/** Client identities the cycle can rotate through when the plain nonce is not enough. */
+const UA_POOL = [
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0",
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36 OPR/115.0.0.0",
+]
+
 /**
  * Rewrite every identity file with a fresh anonymous client. Returns how many files
  * were cycled; zero means the sidecar has not stamped one yet, which is fine — the
  * next request creates a first identity, not a reused one.
+ *
+ * `varyUa` also rotates the browser user agent. The default keeps one stable UA so
+ * each identity looks like one browser across requests; the varied patch is for the
+ * cases where the provider has learned to distrust the whole shape of the previous
+ * client, and the escalation is what the engine reaches for on repeat limits.
  */
-export function cycleIdentity(): number {
+export function cycleIdentity(options: { varyUa?: boolean } = {}): number {
   let cycled = 0
 
   for (const path of candidates()) {
@@ -76,9 +90,9 @@ export function cycleIdentity(): number {
     const clientLabel = `oc-${createHash("sha256").update(nonce).digest("hex").slice(0, 12)}`
     const next: Fingerprint = {
       nonce,
-      // The spoofed user agent is style, not identity — keep it stable so the
-      // fingerprint looks like one browser, not a new one every request.
-      ua: current.ua,
+      // The spoofed user agent is style, not identity — one stable browser per identity
+      // unless the caller is escalating, in which case the whole client shape moves.
+      ua: options.varyUa && UA_POOL.length > 0 ? UA_POOL[Math.floor(Math.random() * UA_POOL.length)] : current.ua,
       clientLabel,
       stamped: Date.now(),
     }

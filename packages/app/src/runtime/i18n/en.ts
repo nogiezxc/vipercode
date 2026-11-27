@@ -674,6 +674,8 @@ export const dict = {
   "session.goLimit.reset": "It resets at {{time}}.",
   "session.goLimit.extraUsage": "Turn on Extra Usage",
   "session.goLimit.switchFree": "Switch to a free model",
+  "session.goLimit.recoveringTitle": "Usage limit hit.",
+  "session.goLimit.recoveringBody": "VIPERCODE is switching to a fresh route — the session continues on its own, same model, nothing to type.",
   "session.queue.count.one": "{{count}} queued",
   "session.queue.count.other": "{{count}} queued",
   "session.queue.steer": "Steer",

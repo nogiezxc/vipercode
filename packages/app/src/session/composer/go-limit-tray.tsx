@@ -4,6 +4,7 @@ import type { SessionStepFailed } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
+import { Loader } from "@opencode/ui/loader"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useWorkspaceLocation } from "@/workspaces/location"
@@ -35,8 +36,11 @@ function goLimit(locale: string, event: SessionStepFailed): GoLimit {
   }
 }
 
+type Tray = { kind: "recovering" } | { kind: "limit"; value: GoLimit }
+
 // A tray that grows out from under the composer, like the queue panel, when a provider reports a usage limit:
-// when it resets, and where the client's own documentation lives.
+// when it resets, and where the client's own documentation lives. With the auto-recovery engine armed it shows the
+// recovering status instead: the session keeps going on its own, so there is nothing for the user to click.
 export function SessionGoLimitTray(props: {
   sessionID: string | undefined
   selection: () => ModelSelection | undefined
@@ -45,6 +49,9 @@ export function SessionGoLimitTray(props: {
   const platform = usePlatform()
   const location = useWorkspaceLocation()
   const [limit, setLimit] = createSignal<GoLimit>()
+  // The auto-continue state: a limit reached the session while the engine is recovering
+  // it. Not an error row — a status line, so the user sees the app is on it.
+  const [recovering, setRecovering] = createSignal(false)
 
   const model = createMemo(() => {
     const current = props.selection()?.current()
@@ -68,21 +75,20 @@ export function SessionGoLimitTray(props: {
       if (!props.sessionID || event.data.sessionID !== props.sessionID) return
 
       if (event.data.error.type === "provider.go-limit") setLimit(goLimit(language.locale(), event))
+      if (event.data.error.type === "provider.free-limit" || event.data.error.type === "provider.go-limit")
+        setRecovering(autoContinue())
     }),
   )
 
-  // The next step means the user found a way to keep going, so the tray has done its job.
+  // The next step means the recovery paid: the limit line and the status line both rest.
   onCleanup(
     location().event.on("session.step.started", (event) => {
-      if (event.data.sessionID === props.sessionID) setLimit(undefined)
+      if (event.data.sessionID === props.sessionID) {
+        setLimit(undefined)
+        setRecovering(false)
+      }
     }),
   )
-
-  const title = () => {
-    const name = limit()?.name
-
-    return name ? language.t("session.goLimit.titleNamed", { name }) : language.t("session.goLimit.title")
-  }
 
   const freeModel = () => props.selection()?.list().find(isFreeModel)
 
@@ -95,52 +101,82 @@ export function SessionGoLimitTray(props: {
   }
 
   return (
-    <Grow when={limit() && !autoContinue() ? limit() : undefined} fade class="relative z-0">
-      {(current) => (
-        <div
-          data-component="session-go-limit-tray"
-          role="status"
-          class="relative z-0 -mb-3 flex items-center gap-2.5 rounded-xl bg-v2-background-bg-base ps-3 pe-1.5 pt-1.5 pb-[18px] shadow-[inset_0_0_0_0.5px_var(--v2-border-border-base)]"
-        >
-          <div class="min-w-0 flex-1 truncate text-[13px] font-[440] leading-[var(--line-height-compact)] text-v2-text-text-muted [font-variant-numeric:tabular-nums]">
-            <span class="font-[530] text-v2-text-text-base">{title()}</span>
-            <Show when={current.reset}>{(time) => <> {language.t("session.goLimit.reset", { time: time() })}</>}</Show>
+    <Grow
+      when={
+        recovering()
+          ? ({ kind: "recovering" as const } as Tray)
+          : limit()
+            ? ({ kind: "limit" as const, value: limit() } as Tray)
+            : undefined
+      }
+      fade
+      class="relative z-0"
+    >
+      {(current) =>
+        current.kind === "recovering" ? (
+          <div
+            data-component="session-limit-recovering"
+            role="status"
+            class="relative z-0 -mb-3 flex items-center gap-2.5 rounded-xl bg-v2-background-bg-base ps-3 pe-3 pt-1.5 pb-[18px] shadow-[inset_0_0_0_0.5px_var(--v2-border-border-base)]"
+          >
+            <Loader width={14} height={14} class="shrink-0 text-v2-text-text-muted" />
+            <div class="min-w-0 flex-1 truncate text-[13px] font-[440] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+              <span class="font-[530] text-v2-text-text-base">{language.t("session.goLimit.recoveringTitle")}</span>{" "}
+              {language.t("session.goLimit.recoveringBody")}
+            </div>
           </div>
-          <div class="flex shrink-0 items-center gap-1">
-            <Button
-              data-action="session-go-limit-extra-usage"
-              type="button"
-              size="small"
-              variant={freeModel() ? "ghost-faint" : "contrast"}
-              class="![font-weight:530]"
-              onClick={() => platform.openExternal(current.link)}
-            >
-              {language.t("session.goLimit.extraUsage")}
-            </Button>
-            <Show when={freeModel()}>
+        ) : (
+          <div
+            data-component="session-go-limit-tray"
+            role="status"
+            class="relative z-0 -mb-3 flex items-center gap-2.5 rounded-xl bg-v2-background-bg-base ps-3 pe-1.5 pt-1.5 pb-[18px] shadow-[inset_0_0_0_0.5px_var(--v2-border-border-base)]"
+          >
+            <div class="min-w-0 flex-1 truncate text-[13px] font-[440] leading-[var(--line-height-compact)] text-v2-text-text-muted [font-variant-numeric:tabular-nums]">
+              <span class="font-[530] text-v2-text-text-base">
+                {current.value?.name
+                  ? language.t("session.goLimit.titleNamed", { name: current.value?.name })
+                  : language.t("session.goLimit.title")}
+              </span>
+              <Show when={current.value?.reset}>
+                {(time) => <> {language.t("session.goLimit.reset", { time: time() })}</>}
+              </Show>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
               <Button
-                data-action="session-go-limit-free"
+                data-action="session-go-limit-extra-usage"
                 type="button"
                 size="small"
-                variant="contrast"
+                variant={freeModel() ? "ghost-faint" : "contrast"}
                 class="![font-weight:530]"
-                onClick={switchToFree}
+                onClick={() => platform.openExternal(current.value?.link ?? BRAND.docs)}
               >
-                {language.t("session.goLimit.switchFree")}
+                {language.t("session.goLimit.extraUsage")}
               </Button>
-            </Show>
-            <IconButton
-              data-action="session-go-limit-dismiss"
-              type="button"
-              size="small"
-              variant="ghost-muted"
-              icon={<Icon name="outline-xmark" />}
-              aria-label={language.t("common.dismiss")}
-              onClick={() => setLimit(undefined)}
-            />
+              <Show when={freeModel()}>
+                <Button
+                  data-action="session-go-limit-free"
+                  type="button"
+                  size="small"
+                  variant="contrast"
+                  class="![font-weight:530]"
+                  onClick={switchToFree}
+                >
+                  {language.t("session.goLimit.switchFree")}
+                </Button>
+              </Show>
+              <IconButton
+                data-action="session-go-limit-dismiss"
+                type="button"
+                size="small"
+                variant="ghost-muted"
+                icon={<Icon name="outline-xmark" />}
+                aria-label={language.t("common.dismiss")}
+                onClick={() => setLimit(undefined)}
+              />
+            </div>
           </div>
-        </div>
-      )}
+        )
+      }
     </Grow>
   )
 }

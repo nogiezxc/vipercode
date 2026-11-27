@@ -698,7 +698,14 @@ export class InfiniteEngine extends EventEmitter {
     }
 
     this.#cycles += 1
-    cycledIdentity = cycleIdentity() > 0
+
+    // The patch ladder: every cycle in one limit event runs a different bypass, so a
+    // stubborn allowance meets a new identity, then a new identity with a new client
+    // shape, then a double hop that puts two fresh exits between the old and next
+    // request. The model stays whatever the session runs — the patches move the route
+    // and the fingerprint, never the request.
+    const strategy = (this.#cycles - 1) % 3
+    cycledIdentity = cycleIdentity({ varyUa: strategy === 1 }) > 0
 
     const rotated = await this.rotate()
     if (!rotated.ok && this.#settings.verifyProvider && this.#settings.providerEndpoint) {
@@ -706,6 +713,13 @@ export class InfiniteEngine extends EventEmitter {
       // the allowance turns over.
       this.#parkReprobe()
       return
+    }
+    if (rotated.ok && strategy === 2) {
+      // A second registration right away: the first exit is fresh but new to the pool,
+      // and some pools hand neighbouring addresses back to back — the extra hop makes
+      // the route behind the request older than the one before the limit hit.
+      await sleep(1_500)
+      await this.rotate()
     }
 
     // The sidecar cached the old fingerprint per process; a restart is what puts the
@@ -737,7 +751,10 @@ export class InfiniteEngine extends EventEmitter {
     this.#reprobes += 1
     if (this.#reprobes > REPROBE_MAX) return this.#stopReprobe()
 
-    if (cycledIdentity) cycleIdentity()
+    // Every probe is a fresh anonymous client too: the re-probe is itself a patch, not
+    // just a wait — a pool turnover clears for a new identity even when the old one stays
+    // limited.
+    if (cycledIdentity) cycleIdentity({ varyUa: this.#reprobes % 2 === 0 })
 
     const outcome = await this.#providerCheck()
     if (outcome === "ok") {
