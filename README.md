@@ -1,10 +1,12 @@
-# Vipercode Experimental
+# Vipercode
 
-Experimental builds of the Vipercode desktop AI client. Unstable changes, same engine underneath.
+Provider-agnostic desktop AI client. Nothing preconfigured, multi-lane egress, isolated sessions.
 
-[**Download**](https://github.com/nogiezxc/VIPERCODE-EXPERIMENTAL/releases/latest) ·
-[Windows](https://github.com/nogiezxc/VIPERCODE-EXPERIMENTAL/releases/download/v2.2.9/Vipercode-Setup-2.2.9.exe) ·
-[All releases](https://github.com/nogiezxc/VIPERCODE-EXPERIMENTAL/releases)
+[**Download**](https://github.com/nogiezxc/ViperCode/releases/latest) ·
+[Windows](https://github.com/nogiezxc/ViperCode/releases/download/v2.2.9/Vipercode-Setup-2.2.9.exe) ·
+[All releases](https://github.com/nogiezxc/ViperCode/releases)
+
+Experimental builds: [VIPERCODE-EXPERIMENTAL](https://github.com/nogiezxc/VIPERCODE-EXPERIMENTAL).
 
 ## Install
 
@@ -33,6 +35,6 @@ Artifacts land in `dist/desktop`.
 
 ## Notes
 
-- Experimental: builds may break or change without notice.
+- Builds are unsigned. Verify with `SHA256SUMS.txt`.
 - Engine updates ship separately from the desktop shell.
 - MIT licensed. Upstream attribution in `NOTICE.md`.
