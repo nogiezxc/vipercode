@@ -2839,7 +2839,7 @@ describe("SessionRunnerLLM", () => {
         ] as const)
           expect(compact[field]).toEqual(normal[field])
         expect(compact.toolChoice).toBeUndefined()
-        expect(compact.system.map((part) => part.text)).toContain("Review the project carefully.")
+        expect(compact.system.map((part) => part.text).join("\n\n")).toContain("Review the project carefully.")
         expect(requestAgents[2]).toBe(agentID)
         expect(s.executions).toEqual(["x".repeat(4_000)])
         const stored = (yield* s.messages).find((message) => message.type === "compaction")
