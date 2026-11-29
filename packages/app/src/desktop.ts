@@ -13,6 +13,8 @@ export {
   type FatalRendererErrorLog,
   type Platform,
   type PresetInfo,
+  type UpdatesPlatform,
+  type UpdateStatus,
   type PresetPlatform,
   PlatformProvider,
 } from "./runtime/platform/platform"

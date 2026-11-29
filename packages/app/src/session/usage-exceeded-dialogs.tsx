@@ -69,7 +69,7 @@ export function useUsageExceededDialogs(input?: {
     const state = platform.egress?.state()
     const settings = platform.egress?.settings()
 
-    return !!(state?.armed && settings?.autoRecover && settings?.watchLimits && settings?.quotaRotates)
+    return !!(state?.armed && settings?.autoRecover && settings?.watchLimits)
   }
 
   const [goUpsellState, setGoUpsellState, goUpsellInit, goUpsellReady] = persisted(
@@ -143,9 +143,7 @@ export function useUsageExceededDialogs(input?: {
       if (evt.data.sessionID !== params.id || dialog.active) return
       const error = evt.data.error
 
-      if (error.type === "provider.free-limit" || error.type === "provider.go-limit") {
-        if (autoContinue()) return
-      }
+      if (autoContinue() && /^provider\..*-limit$/.test(error.type)) return
 
       if (error.type === "provider.free-limit") return whenGoUpsellReady(showFreeLimitDialog, evt)
 

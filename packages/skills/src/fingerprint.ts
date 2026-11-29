@@ -235,7 +235,7 @@ async function census(root: string): Promise<{ languages: Set<string>; entries: 
  * than silently treated as a complete picture.
  */
 export async function scan(root: string): Promise<Fingerprint> {
-  const { languages, entries, complete } = await census(root)
+  const { languages, complete } = await census(root)
   const manifests: string[] = []
   const packages = new Set<string>()
 

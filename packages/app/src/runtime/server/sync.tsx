@@ -1,4 +1,4 @@
-import type { Config, Project } from "@/runtime/server/types"
+import type { Project } from "@/runtime/server/types"
 import { getOwner, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -12,7 +12,7 @@ import {
 } from "./global-sync/bootstrap"
 import { createChildStoreManager } from "./global-sync/child-store"
 import type { GlobalStore, ProjectMeta } from "./global-sync/types"
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/solid-query"
+import { useQueries, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { normalizeProjectInfo, updateProjectInfo } from "./global-sync/utils"
 import { persisted } from "@/runtime/persistence/storage"
 import { createConnectionSync } from "./server-sync/connection"
@@ -174,26 +174,11 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
     },
   }
 
-  const updateConfigMutation = useMutation(() => ({
-    mutationFn: async (config: Config) => {
-      // TODO: Restore config updates when the V2 client exposes a config API.
-      // await serverSDK.api.experimental.config.update({ config })
-      throw new Error(`Config updates are unavailable: ${Object.keys(config).length} fields were not saved`)
-    },
-    onSuccess: () => {
-      bootstrap.refetch()
-      data.location.provider.invalidate()
-      data.location.model.invalidate()
-      void Promise.all([data.location.provider.sync(), data.location.model.sync()])
-    },
-  }))
-
   return {
     data: globalStore,
     set: setGlobalStore,
     child: children.child,
     // bootstrap,
-    updateConfig: updateConfigMutation.mutateAsync,
     project: projectApi,
     worktrees,
   }

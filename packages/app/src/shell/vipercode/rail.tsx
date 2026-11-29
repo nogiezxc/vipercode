@@ -4,8 +4,10 @@ import { Icon } from "@opencode/ui/icon"
 import { useCommand } from "@/shell/commands/command"
 import { useCurrentRoute } from "@/shell/state/layout"
 import { useSettingsDialog } from "@/settings/command"
+import { useDialog } from "@opencode/ui/context/dialog"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useLanguage } from "@/runtime/i18n/language"
+import { EgressPanel } from "@/shell/egress/panel"
 import { OwlMark } from "./owl"
 
 type RailItem = {
@@ -31,6 +33,7 @@ export function VipercodeRail(props: {
   const route = useCurrentRoute()
   const platform = usePlatform()
   const openSettings = useSettingsDialog()
+  const dialog = useDialog()
   const navigate = useNavigate()
   const language = useLanguage()
 
@@ -121,14 +124,22 @@ export function VipercodeRail(props: {
 
       <div data-slot="vipercode-rail-spacer" />
 
-      <Show when={platform.egress}>
-        <span
-          data-slot="vipercode-rail-phase"
-          data-phase={phase()}
-          title={language.t("shell.rail.egress", { phase: phase() })}
-          aria-hidden="true"
-        />
-      </Show>
+      <button
+        type="button"
+        data-slot="vipercode-rail-item"
+        title={language.t("shell.egress.title")}
+        aria-label={language.t("shell.egress.title")}
+        onClick={() => void dialog.show(() => <EgressPanel />)}
+      >
+        <Icon name="sliders" />
+      </button>
+
+      <span
+        data-slot="vipercode-rail-phase"
+        data-phase={phase()}
+        title={language.t("shell.rail.egress", { phase: phase() })}
+        aria-hidden="true"
+      />
 
       <button
         type="button"

@@ -36,6 +36,7 @@ import { ActivityRing } from "@opencode/ui/activity-ring"
 import { RecentlyClosedTabsMenu } from "./recently-closed-tabs-menu"
 import { useSettingsDialog } from "@/settings/command"
 import { TitlebarItems, useTitlebarItems } from "@/runtime/plugin/titlebar-items"
+import { UpdateButton } from "@/shell/updates/updates"
 import { createRouteTabSync } from "./route-sync"
 import {
   INITIAL_MOBILE_TABS_STATE,
@@ -820,6 +821,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement }; minima
                 </Show>
                 <Show when={!props.verticalTabs}>
                   <div class="relative z-20 flex shrink-0 items-center justify-end gap-0 overflow-visible">
+                    <UpdateButton />
                     <TitlebarItems items={titlebarItems} />
                   </div>
                 </Show>

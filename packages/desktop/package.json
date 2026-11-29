@@ -1,7 +1,7 @@
 {
   "name": "@opencode/desktop",
   "private": true,
-  "version": "2.2.9",
+  "version": "2.2.16",
   "description": "Vipercode - a privacy-focused desktop AI client",
   "type": "module",
   "license": "MIT",
@@ -25,8 +25,7 @@
     "@zip.js/zip.js": "2.7.62",
     "electron-context-menu": "5.0.0",
     "electron-log": "^5",
-    "electron-updater": "6.8.9",
-    "lighthouse": "13.4.1"
+    "electron-updater": "6.8.9"
   },
   "devDependencies": {
     "@brendonovich/vite-plugin-opencode": "0.1.3",

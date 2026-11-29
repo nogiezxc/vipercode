@@ -162,10 +162,10 @@ export type ProviderConnectTransition = {
   readonly effects: ReadonlyArray<ProviderConnectEffect>
 }
 
-// Same order as the TUI: browser and command sign-ins first, API keys last.
+// Desktop connects through the browser and stored keys only; CLI command sign-in is not a desktop method.
 export function connectMethods(integration: IntegrationInfo) {
   return integration.methods
-    .filter((method): method is ProviderConnectMethod => method.type !== "env")
+    .filter((method): method is ProviderConnectMethod => method.type !== "env" && method.type !== "command")
     .toSorted((a, b) => Number(a.type === "key") - Number(b.type === "key"))
 }
 

@@ -168,7 +168,31 @@ export const mainWindows = Effect.fn("Window.make")(function* (input: {
       early: !!early,
       show: (reason) => {
         if (win.isDestroyed()) return
-        win.show()
+
+        // A short opacity ramp reads as the window settling in rather than a hard cut. Linux
+        // window managers ignore setOpacity often enough that the plain show is safer there.
+        if (!win.isVisible() && process.platform !== "linux") {
+          win.setOpacity(0)
+          win.show()
+
+          const startedAt = Date.now()
+          const ramp = setInterval(() => {
+            if (win.isDestroyed()) {
+              clearInterval(ramp)
+              return
+            }
+
+            const progress = Math.min(1, (Date.now() - startedAt) / 220)
+            win.setOpacity(progress)
+            if (progress < 1) return
+
+            clearInterval(ramp)
+            win.setOpacity(1)
+          }, 16)
+        } else {
+          win.show()
+        }
+
         focusForTests()
         runFork(Effect.logInfo("main window visible", reason === "ready" ? { window: id } : { window: id, reason }))
       },

@@ -41,7 +41,10 @@ Write-Host "uninstalling $($uninstaller.FullName)..."
 Start-Process -FilePath $uninstaller.FullName -ArgumentList "/S" -Wait
 
 $deadline = (Get-Date).AddSeconds(30)
-while ((Test-Path $installDir) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+while (((Test-Path $installDir) -or (Test-Path $shortcut) -or (Test-Path $startMenu)) -and (Get-Date) -lt $deadline) {
+  Start-Sleep -Milliseconds 500
+}
 if (Test-Path $installDir) { throw "install directory still present: $installDir" }
 if (Test-Path $shortcut) { throw "desktop shortcut survived uninstall: $shortcut" }
+if (Test-Path $startMenu) { throw "Start Menu shortcut survived uninstall: $startMenu" }
 Write-Host "clean       install dir and shortcuts removed"

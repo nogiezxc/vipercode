@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { departments, get, resolve, skills } from "./catalog.ts"
+import { departments, get, resolve, skills } from "./catalog.js"
 
 describe("embedded catalog", () => {
   test("is not empty", () => {

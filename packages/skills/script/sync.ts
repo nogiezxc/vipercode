@@ -89,7 +89,9 @@ async function walk(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true })
   const files: string[] = []
   for (const entry of entries.toSorted((a, b) => a.name.localeCompare(b.name))) {
-    if (entry.name.startsWith(".")) continue
+    // Dotted directories hold tooling; underscore ones hold the authoring template, which is
+    // a shape to copy, not a skill the picker should offer.
+    if (entry.name.startsWith(".") || entry.name.startsWith("_")) continue
     const full = path.join(directory, entry.name)
     if (entry.isDirectory()) {
       files.push(...(await walk(full)))

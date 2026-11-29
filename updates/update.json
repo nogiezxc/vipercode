@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "app": "Vipercode",
+  "channel": "latest",
+  "version": "2.2.16",
+  "tag": "v2.2.16",
+  "publishedAt": "2026-11-29T11:44:56.563Z",
+  "repo": "nogiezxc/vipercode",
+  "platform": "win32-x64",
+  "notes": "## 2.2.16\n\n- New shell layout: one glass material across rail, queue, plane and inspector, with\n  aligned controls and a single indicator per row.\n- Dark base is now #242424, light base #E7E9EB; the palette derives from those two.\n- Typography uses Google Sans when installed, Inter otherwise.\n- The Impeccable design skill ships embedded: audit, critique, polish, layout, typeset,\n  color, motion, copy, hardening and the rest of its modes are ranked against your prompt.\n- Rotation moves faster and the IPv6 guard rejects non-global, ULA, link-local and\n  IPv4-mapped exits before they are adopted.\n- Auto update: a caption button next to the window controls, a detail sheet with notes\n  and the installer SHA-256, and a release manifest at `updates/update.json`.",
+  "installer": {
+    "name": "Vipercode-Setup-2.2.16.exe",
+    "size": 255144360,
+    "sha256": "5b873148d78fa0bd7b10cee727fc874c956e4f3315b9c96fab1e5515eaad73da",
+    "sha512": "kGwU9XWkH+xwQWKZQyP/s7SoTci5En47q7oT5hDytoxcyG5tF5+Qz4yx4tLQdNEN+Kcf/97ZpRC5j3sKEd9qYw==",
+    "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.16/Vipercode-Setup-2.2.16.exe"
+  },
+  "blockmap": {
+    "name": "Vipercode-Setup-2.2.16.exe.blockmap",
+    "size": 268186,
+    "sha256": "cefb983f05e0dedd09f34585b8e5049d1438ec54a0a6e96b60caeb65a0deddc2",
+    "sha512": "s+TREypUlQVjDf7L+UJrARq1j9PTW/KBBFbOcbMOd6ueYBVyR8Fjsy//bf4y5zefntnvTivW4R0cctA/bkOurQ==",
+    "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.16/Vipercode-Setup-2.2.16.exe.blockmap"
+  },
+  "feed": {
+    "file": "latest.yml",
+    "sha512": "kGwU9XWkH+xwQWKZQyP/s7SoTci5En47q7oT5hDytoxcyG5tF5+Qz4yx4tLQdNEN+Kcf/97ZpRC5j3sKEd9qYw==",
+    "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.16/latest.yml"
+  },
+  "verify": {
+    "sha256": "Get-FileHash .\\Vipercode-Setup-2.2.16.exe -Algorithm SHA256",
+    "sha512": "Get-FileHash .\\Vipercode-Setup-2.2.16.exe -Algorithm SHA512"
+  }
+}

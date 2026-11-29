@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { createReadStream, existsSync } from "node:fs"
 import path from "node:path"
 import { app } from "electron"
 // electron-updater is CommonJS and defines `autoUpdater` through a getter on `exports`, which Node's
@@ -99,7 +100,17 @@ export function startUpdater() {
 
     publish(downloading(version, Math.max(0, Math.min(100, progress.percent))))
   })
-  autoUpdater.on("update-downloaded", (info) => publish({ ...available(info), state: "ready" }))
+  autoUpdater.on("update-downloaded", (info) => {
+    const next: UpdateStatus = { ...available(info), state: "ready" }
+    publish(next)
+    // The hash is read from the bytes on disk, not from the feed: it is the installer the user
+    // will run, and the window prints it so the file can be checked outside the app too.
+    void sha256File(info.downloadedFile)
+      .then((sha256) => {
+        if (sha256) publish({ ...next, sha256 })
+      })
+      .catch(() => undefined)
+  })
   autoUpdater.on("error", (cause) =>
     publish(
       (cause instanceof Error ? cause.message : String(cause)).includes("app-update.yml")
@@ -162,6 +173,19 @@ export async function downloadUpdate(): Promise<UpdateStatus> {
   return status
 }
 
+/** SHA-256 of a file on disk, or undefined when it is gone. */
+export async function sha256File(file: string | undefined): Promise<string | undefined> {
+  if (!file || !existsSync(file)) return undefined
+
+  return new Promise((resolve) => {
+    const hash = createHash("sha256")
+    const stream = createReadStream(file)
+    stream.on("data", (chunk) => hash.update(chunk))
+    stream.on("end", () => resolve(hash.digest("hex")))
+    stream.on("error", () => resolve(undefined))
+  })
+}
+
 /**
  * Starts the downloaded installer. NSIS runs it silently and relaunches the app; electron-updater never
  * resolves the call, so nothing here waits for one.
@@ -169,5 +193,7 @@ export async function downloadUpdate(): Promise<UpdateStatus> {
 export function installUpdate() {
   if (status.state !== "ready") return
 
-  autoUpdater.quitAndInstall(false, true)
+  // Silent install, then the installer relaunches the app on the new version. The window goes away
+  // for the length of the copy and comes back updated; no wizard, no manual restart.
+  autoUpdater.quitAndInstall(true, true)
 }

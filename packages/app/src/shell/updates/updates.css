@@ -1,0 +1,180 @@
+[data-slot="update-button"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin-inline-end: 6px;
+  padding: 0 9px;
+  border: 1px solid var(--v2-border-border-muted);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--v2-background-bg-base) 55%, transparent);
+  color: var(--v2-text-text-faint);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 530;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  animation: var(--unset, none);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+[data-slot="update-button"]:hover {
+  background: color-mix(in srgb, var(--v2-text-text-base) 8%, transparent);
+  color: var(--v2-text-text-base);
+}
+
+[data-slot="update-button"]:focus-visible {
+  outline: none;
+  border-color: var(--v2-border-border-focus);
+}
+
+[data-slot="update-button"][data-tone="active"] {
+  border-color: color-mix(in srgb, var(--v2-text-text-base) 26%, transparent);
+  color: var(--v2-text-text-base);
+}
+
+[data-slot="update-button"][data-tone="error"] {
+  color: var(--v2-state-fg-danger);
+  border-color: color-mix(in srgb, var(--v2-state-fg-danger) 40%, transparent);
+}
+
+[data-slot="update-button"] svg {
+  width: 12px;
+  height: 12px;
+}
+
+[data-slot="update-button"] [data-component="loader"] {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+}
+
+[data-slot="update-dot"] {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--v2-state-fg-success);
+}
+
+/* ── the sheet ───────────────────────────────────────────────────────── */
+
+.update-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-slot="update-card"] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 15px 15px;
+  border: 1px solid var(--v2-border-border-muted);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, #ffffff 6%, transparent), transparent 46%),
+    color-mix(in srgb, var(--v2-background-bg-base) 45%, transparent);
+}
+
+[data-slot="update-card-head"] {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+[data-slot="update-state"] {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--v2-text-text-base) 7%, transparent);
+  color: var(--v2-text-text-base);
+  font-size: 10px;
+  font-weight: 620;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+[data-slot="update-state"][data-state="available"],
+[data-slot="update-state"][data-state="ready"] {
+  background: color-mix(in srgb, var(--v2-state-fg-success) 18%, transparent);
+  color: var(--v2-state-fg-success);
+}
+
+[data-slot="update-state"][data-state="error"] {
+  background: color-mix(in srgb, var(--v2-state-fg-danger) 16%, transparent);
+  color: var(--v2-state-fg-danger);
+}
+
+[data-slot="update-version"] {
+  color: var(--v2-text-text-base);
+  font-size: 12.5px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-slot="update-current"] {
+  margin-inline-start: auto;
+  color: var(--v2-text-text-weaker);
+  font-family: var(--font-family-mono);
+  font-size: 10.5px;
+}
+
+[data-slot="update-notes"] {
+  margin: 0;
+  color: var(--v2-text-text-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow: auto;
+}
+
+[data-slot="update-hash"] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--v2-border-border-muted);
+}
+
+[data-slot="update-hash"] span {
+  color: var(--v2-text-text-weaker);
+  font-size: 9.5px;
+  font-weight: 620;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+[data-slot="update-hash"] code {
+  color: var(--v2-text-text-muted);
+  font-family: var(--font-family-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+[data-slot="update-progress"] {
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--v2-text-text-base) 10%, transparent);
+  overflow: hidden;
+}
+
+[data-slot="update-progress"] span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--v2-text-text-base);
+  transition: width 220ms ease;
+}
+
+[data-slot="update-error"] {
+  margin: 0;
+  color: var(--v2-state-fg-danger);
+  font-size: 12px;
+  line-height: 1.5;
+}

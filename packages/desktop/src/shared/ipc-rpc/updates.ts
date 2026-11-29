@@ -19,6 +19,8 @@ export const UpdateStatus = Schema.Struct({
   version: Schema.optionalKey(Schema.String),
   notes: Schema.optionalKey(Schema.String),
   percent: Schema.optionalKey(Schema.Number),
+  /** SHA-256 of the downloaded installer, so the window can show the hash it verified against. */
+  sha256: Schema.optionalKey(Schema.String),
   error: Schema.optionalKey(Schema.String),
   checkedAt: Schema.optionalKey(Schema.Number),
 })

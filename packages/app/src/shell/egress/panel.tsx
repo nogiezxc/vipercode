@@ -19,8 +19,8 @@ import "./egress.css"
 type Notice = { tone: "ok" | "bad"; text: string }
 
 /**
- * Everything the strip cannot fit: what each lane costs, what the last rotations actually
- * did, and the numbers that decide when the engine moves by itself.
+ * Everything the strip cannot fit: what the WARP exit is, what the last rotations did, and
+ * the numbers that decide when the engine moves by itself.
  *
  * The form is a draft. Nothing reaches the engine until Save, so a half-typed timeout never
  * becomes a running configuration, and a save that is refused leaves the draft on screen.
@@ -74,14 +74,9 @@ export function EgressPanel() {
     run(lane ?? "rotate", async () => {
       const result = await engine()!.rotate(lane)
       if (!result.ok) return { tone: "bad", text: result.error ?? "rotation failed" }
-      const from = result.from ?? "new route"
-      return { tone: "ok", text: `${laneLabel((result.lane ?? lane ?? "direct") as InfiniteLane)}: ${from} → ${result.to ?? ""} in ${duration(result.ms ?? 0)}` }
-    })
-
-  const activate = (lane: InfiniteLane) =>
-    run(lane, async () => {
-      await engine()!.setLane(lane)
-      return { tone: "ok", text: `Routing through ${laneLabel(lane)}` }
+      const from = result.fromV6 || result.from || "new route"
+      const to = result.toV6 || result.to || ""
+      return { tone: "ok", text: `${laneLabel((result.lane ?? lane ?? "warp") as InfiniteLane)}: ${from} → ${to} in ${duration(result.ms ?? 0)}` }
     })
 
   const check = () =>
@@ -97,25 +92,12 @@ export function EgressPanel() {
       return { tone: "ok", text: "Settings applied" }
     })
 
-  const [updateInfo, setUpdateInfo] = createSignal<{ available: boolean; version: string } | null>(null)
-
-  const checkUpdate = async () => {
-    const result = await engine()!.checkUpdate()
-    setUpdateInfo(result)
-  }
-
-  // Check once when the panel opens; the button hides when nothing is newer.
-  createEffect(() => {
-    const s = state()
-    if (s && !updateInfo()) void checkUpdate()
-  })
-
   return (
-    <Dialog size="large" fit>
+    <Dialog size="x-large" containerClass="egress-dialog">
       <DialogHeader>
         <DialogTitleGroup
           title="Routes"
-          description="Where this app's traffic leaves from, and how quickly it can change."
+          description="The WARP exit this app uses, and how quickly it can change."
         />
       </DialogHeader>
 
@@ -131,55 +113,68 @@ export function EgressPanel() {
           )}
         </Show>
 
-        <section data-slot="egress-section">
+        <section data-slot="egress-section" data-pane="now">
           <header data-slot="egress-section-head">
             <h3>Now</h3>
             <span data-slot="egress-phase-pill" data-phase={state()?.phase ?? "idle"}>
-              {state() ? phaseLabel(state()!) : "loading"}
+              {state() ? phaseLabel(state()!) : "connecting"}
             </span>
           </header>
 
-          <dl data-slot="egress-readout">
-            <div>
-              <dt>Lane</dt>
-              <dd>{state() ? laneLabel(state()!.lane) : "—"}</dd>
-            </div>
-            <div>
-              <dt>Exit</dt>
-              <dd data-slot="egress-mono">{state()?.trace?.ip ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>Location</dt>
-              <dd>{state()?.trace?.loc || "—"}</dd>
-            </div>
-            <div>
-              <dt>Colo</dt>
-              <dd>{state()?.trace?.colo || "—"}</dd>
-            </div>
-            <div data-slot="egress-wide">
-              <dt>Endpoint</dt>
-              <dd data-slot="egress-mono">{state()?.endpoint || "direct"}</dd>
-            </div>
-            <div>
-              <dt>Uptime</dt>
-              <dd>{state() ? since(state()!.since, clock()) : "—"}</dd>
-            </div>
-            <div>
-              <dt>Rotations</dt>
-              <dd>
-                {state()?.rotations ?? 0}
-                <Show when={state()?.recoveries}>{(count) => <span data-slot="egress-sub"> · {count()} auto</span>}</Show>
-              </dd>
-            </div>
-            <div>
-              <dt>Failures</dt>
-              <dd data-tone={(state()?.failures ?? 0) > 0 ? "bad" : undefined}>{state()?.failures ?? 0}</dd>
-            </div>
-            <div data-slot="egress-wide">
-              <dt>Provider</dt>
-              <dd data-tone={providerTone(state()?.provider)}>{providerText(state()?.provider)}</dd>
-            </div>
-          </dl>
+          <Show
+            when={state()}
+            fallback={
+              <p data-slot="egress-empty">
+                Route engine not connected. The desktop service is still coming up; no stale values are shown.
+              </p>
+            }
+          >
+            {(current) => (
+              <dl data-slot="egress-readout">
+                <div>
+                  <dt>Lane</dt>
+                  <dd>{laneLabel(current().lane)}</dd>
+                </div>
+                <div>
+                  <dt>IPv6</dt>
+                  <dd data-slot="egress-mono">{current().trace?.ipv6 || "no route yet"}</dd>
+                </div>
+                <div>
+                  <dt>Location</dt>
+                  <dd>{current().trace?.loc || "unknown"}</dd>
+                </div>
+                <div>
+                  <dt>Colo</dt>
+                  <dd>{current().trace?.colo || "unknown"}</dd>
+                </div>
+                <div data-slot="egress-wide">
+                  <dt>Endpoint</dt>
+                  <dd data-slot="egress-mono">{current().endpoint || "not registered"}</dd>
+                </div>
+                <div>
+                  <dt>Uptime</dt>
+                  <dd>{since(current().since, clock())}</dd>
+                </div>
+                <div>
+                  <dt>Rotations</dt>
+                  <dd>
+                    {current().rotations}
+                    <Show when={current().recoveries}>
+                      {(count) => <span data-slot="egress-sub"> · {count()} auto</span>}
+                    </Show>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Failures</dt>
+                  <dd data-tone={current().failures > 0 ? "bad" : undefined}>{current().failures}</dd>
+                </div>
+                <div data-slot="egress-wide">
+                  <dt>Provider</dt>
+                  <dd data-tone={providerTone(current().provider)}>{providerText(current().provider)}</dd>
+                </div>
+              </dl>
+            )}
+          </Show>
 
           <Show when={state()?.watch}>
             {(line) => (
@@ -191,11 +186,11 @@ export function EgressPanel() {
           </Show>
         </section>
 
-        <section data-slot="egress-section">
+        <section data-slot="egress-section" data-pane="warp">
           <header data-slot="egress-section-head">
-            <h3>Lanes</h3>
+            <h3>WARP</h3>
             <Button variant="ghost" size="small" icon="refresh" disabled={busy() === "check"} onClick={() => void check()}>
-              {busy() === "check" ? "Checking" : "Check all"}
+              {busy() === "check" ? "Checking" : "Check exit"}
             </Button>
           </header>
 
@@ -207,14 +202,17 @@ export function EgressPanel() {
                 return (
                   <article data-slot="egress-card" data-active={active() ? "" : undefined}>
                     <header>
-                      <span data-slot="egress-dot" data-state={active() ? "current" : entry()?.alive ? "ok" : "down"} />
+                      <span
+                        data-slot="egress-dot"
+                        data-state={!state() ? "unknown" : active() ? "current" : entry()?.alive ? "ok" : "down"}
+                      />
                       <strong>{laneLabel(lane)}</strong>
                       <Show when={active()}>
                         <span data-slot="egress-live">live</span>
                       </Show>
                     </header>
                     <p>
-                      <Show when={entry()?.checkedAt} fallback="not probed">
+                      <Show when={entry()?.checkedAt} fallback={state() ? "not probed" : "waiting for engine"}>
                         {entry()!.alive ? `${entry()!.latencyMs} ms` : "unreachable"} · {ago(entry()!.checkedAt, clock())}
                       </Show>
                     </p>
@@ -222,16 +220,8 @@ export function EgressPanel() {
                       <Button
                         variant="ghost"
                         size="small"
-                        disabled={busy() !== null || active()}
-                        onClick={() => void activate(lane)}
-                      >
-                        {busy() === lane ? "Switching" : "Use"}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="small"
                         icon="refresh"
-                        disabled={busy() !== null || lane === "direct"}
+                        disabled={busy() !== null}
                         onClick={() => void rotate(lane)}
                       >
                         Rotate
@@ -244,7 +234,7 @@ export function EgressPanel() {
           </div>
         </section>
 
-        <section data-slot="egress-section">
+        <section data-slot="egress-section" data-pane="history">
           <header data-slot="egress-section-head">
             <h3>History</h3>
             <span data-slot="egress-sub">{state()?.history.length ?? 0} recorded</span>
@@ -252,7 +242,7 @@ export function EgressPanel() {
 
           <Show
             when={state()?.history.length}
-            fallback={<p data-slot="egress-empty">No rotations yet. The strip's Rotate button writes the first one.</p>}
+            fallback={<p data-slot="egress-empty">No rotations yet. Rotate now writes the first one.</p>}
           >
             <ul data-slot="egress-history">
               <For each={state()!.history.slice(0, 12)}>
@@ -275,7 +265,7 @@ export function EgressPanel() {
           </Show>
         </section>
 
-        <section data-slot="egress-section">
+        <section data-slot="egress-section" data-pane="behaviour">
           <header data-slot="egress-section-head">
             <h3>Behaviour</h3>
             <Show when={dirty()}>
@@ -309,17 +299,9 @@ export function EgressPanel() {
             </Switch>
 
             <Switch
-              checked={draft().quotaRotates}
-              onChange={(checked) => patch({ quotaRotates: checked })}
-              description="Treat a free or usage-limit line as an address limit too, not only a network block."
-            >
-              Rotate on quota
-            </Switch>
-
-            <Switch
               checked={draft().verifyProvider}
               onChange={(checked) => patch({ verifyProvider: checked })}
-              description="Spend one token on the provider after each rotation, and scrap an exit it still refuses."
+              description="Spend one token on the provider after each rotation, and scrap only an exit the provider refuses."
             >
               Verify the new exit
             </Switch>
@@ -342,7 +324,7 @@ export function EgressPanel() {
               <input
                 type="number"
                 min="1"
-                max="40"
+                max="15"
                 step="1"
                 value={draft().tries}
                 onInput={(event) => patch({ tries: Number(event.currentTarget.value) })}
@@ -368,11 +350,11 @@ export function EgressPanel() {
               <input
                 type="text"
                 spellcheck={false}
-                placeholder="https://text.pollinations.ai/openai/chat/completions"
+                placeholder="https://opencode.ai/inference/openai/v1/chat/completions"
                 value={draft().providerEndpoint}
                 onInput={(event) => patch({ providerEndpoint: event.currentTarget.value })}
               />
-              <em>one token per rotation — the built-in gateway needs no key</em>
+              <em>one token per rotation — DeepSeek is the free lane that runs out first</em>
             </label>
 
             <label data-slot="egress-field" data-wide="">
@@ -380,11 +362,11 @@ export function EgressPanel() {
               <input
                 type="text"
                 spellcheck={false}
-                placeholder="openai"
+                placeholder="deepseek-v4.1-flash-free"
                 value={draft().providerModel}
                 onInput={(event) => patch({ providerModel: event.currentTarget.value })}
               />
-              <em>the model the verification spends one token on — openai is keyless</em>
+              <em>the model the verification spends one token on — DeepSeek free is keyless</em>
             </label>
 
             <label data-slot="egress-field" data-wide="">
@@ -401,32 +383,6 @@ export function EgressPanel() {
           </div>
         </section>
 
-        <section data-slot="egress-section">
-          <header data-slot="egress-section-head">
-            <h3>Updates</h3>
-            <Show when={updateInfo()?.available ?? false}>
-              <Button
-                variant="contrast"
-                size="small"
-                disabled={busy() === "update"}
-                onClick={() => {
-                  setBusy("update")
-                  void engine()!.applyUpdate().then((result: { ok: boolean; error?: string }) => {
-                    setBusy(null)
-                    if (!result.ok) {
-                      setNotice({ tone: "bad", text: result.error ?? "update failed" })
-                    }
-                  })
-                }}
-              >
-                {busy() === "update" ? "Updating" : "Update now"}
-              </Button>
-            </Show>
-            <Show when={!updateInfo()?.available}>
-              <span data-slot="egress-sub">No updates available</span>
-            </Show>
-          </header>
-        </section>
       </DialogBody>
 
       <DialogFooter>
@@ -454,7 +410,16 @@ export function EgressPanel() {
 function providerText(verdict: ProviderVerdict | null | undefined) {
   if (!verdict) return "not checked"
   if (verdict.status === "ok") return `accepted · ${verdict.model}`
-  if (verdict.status === "limited") return `still limited · ${verdict.ip}`
+  if (verdict.status === "limited") {
+    // An account-scope refusal survives any address, so the report says which one it is
+    // instead of implying that another rotation would clear it.
+    if (verdict.scope === "identity") {
+      if (verdict.retryAfterMs > 0) return `account allowance spent · resets in ${wait(verdict.retryAfterMs)}`
+      return "account allowance spent · exit held"
+    }
+    if (verdict.retryAfterMs > 0) return `exit allowance spent · resets in ${wait(verdict.retryAfterMs)}`
+    return `exit limited · ${verdict.ip}`
+  }
   return `unverified · ${verdict.detail || "no answer"}`
 }
 
@@ -485,4 +450,14 @@ function since(at: number, now: number) {
   if (seconds < 60) return `${seconds}s`
   if (seconds < 3_600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
   return `${Math.floor(seconds / 3_600)}h ${Math.floor((seconds % 3_600) / 60)}m`
+}
+
+/** A wait in the units a person reads. */
+function wait(ms: number) {
+  const total = Math.max(0, Math.round(ms / 1_000))
+  const hours = Math.floor(total / 3_600)
+  const minutes = Math.floor((total % 3_600) / 60)
+  if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`
+  if (minutes > 0) return `${minutes}m`
+  return `${total}s`
 }

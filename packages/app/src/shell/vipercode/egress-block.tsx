@@ -1,18 +1,15 @@
-import { For, Show, createEffect, createSignal, onCleanup } from "solid-js"
+import { Show, createEffect, createSignal, onCleanup } from "solid-js"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useLanguage } from "@/runtime/i18n/language"
-import { infiniteLanes, laneLabel, phaseLabel, type InfiniteLane } from "@/egress"
+import { phaseLabel } from "@/egress"
 import { EgressPanel } from "@/shell/egress/panel"
 
 /**
- * The sidebar's view of the egress engine: the exit address, the lane switch, and the one
- * button that changes where the next request comes from.
- *
- * Everything with a table in it stays in the panel. This block is a readout and three
- * controls, sized to the sidebar, so a rotation never needs a settings screen.
+ * The sidebar's WARP readout. There is one route in this build, so the lane switch is gone:
+ * the block shows the current exit, the phase, and the two controls that do work.
  */
 export function VipercodeEgress() {
   const platform = usePlatform()
@@ -24,16 +21,12 @@ export function VipercodeEgress() {
 
   const engine = () => platform.egress
   const state = () => engine()?.state()
-  const lane = () => state()?.lane
   const working = () => state()?.phase === "probing" || state()?.phase === "rotating"
   const elapsed = () => (started() ? Math.max(0, Math.floor((tick() - started()) / 1000)) : 0)
 
-  // A WARP registration is a minute of the daemon's time. A spinner that never counts is
-  // indistinguishable from a button that did nothing, so the note carries the seconds.
   createEffect(() => {
     if (!working()) {
       setStarted(0)
-
       return
     }
 
@@ -46,42 +39,29 @@ export function VipercodeEgress() {
     onCleanup(() => clearInterval(timer))
   })
 
-  // The current lane shows the engine's phase; the others show the last health reading.
-  const dot = (target: InfiniteLane) => {
-    if (target === lane()) {
-      if (working()) return "busy"
-
-      return state()?.phase === "error" ? "down" : "current"
-    }
-
-    const entry = state()?.health.find((item) => item.lane === target)
-
-    if (!entry || entry.checkedAt === 0) return "unknown"
-
-    return entry.alive ? "ok" : "down"
-  }
-
   const rotate = async () => {
     if (busy()) return
 
     setBusy(true)
-
     try {
-      await engine()?.rotate()
+      await engine()?.rotate("warp")
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Show when={platform.egress}>
-      <section data-slot="vipercode-egress" data-phase={state()?.phase ?? "idle"}>
+    <section data-slot="vipercode-egress" data-phase={state()?.phase ?? "idle"}>
         <header data-slot="vipercode-block-head">
           <span data-slot="vipercode-phase-dot" data-phase={state()?.phase ?? "idle"} aria-hidden="true" />
           <span>{language.t("shell.egress.title")}</span>
           <span data-slot="vipercode-block-note" data-truncate="">
-            {state() ? phaseLabel(state()!) : language.t("shell.egress.loading")}
-            {working() && elapsed() > 0 ? ` ${elapsed()}s` : ""}
+            {!engine()
+              ? "not connected"
+              : state()
+                ? phaseLabel(state()!)
+                : language.t("shell.egress.loading")}
+            {working() && elapsed() > 0 ? " " + elapsed() + "s" : ""}
           </span>
           <button
             type="button"
@@ -89,6 +69,7 @@ export function VipercodeEgress() {
             data-push=""
             title={language.t("shell.egress.open")}
             aria-label={language.t("shell.egress.open")}
+            disabled={!engine()}
             onClick={() => void dialog.show(() => <EgressPanel />)}
           >
             <Icon name="sliders" />
@@ -106,8 +87,11 @@ export function VipercodeEgress() {
           >
             {(trace) => (
               <>
-                <span data-slot="vipercode-egress-ip" title={trace().ip}>
-                  {trace().ip}
+                <span
+                  data-slot="vipercode-egress-ip"
+                  title={`IPv6 ${trace().ipv6 || "unknown"}`}
+                >
+                  {trace().ipv6 || trace().ip}
                 </span>
                 <Show when={trace().loc}>
                   <span data-slot="vipercode-egress-loc">{trace().loc}</span>
@@ -117,29 +101,11 @@ export function VipercodeEgress() {
           </Show>
         </div>
 
-        <div data-slot="vipercode-lanes" role="group" aria-label={language.t("shell.egress.lane")}>
-          <For each={infiniteLanes}>
-            {(target) => (
-              <button
-                type="button"
-                data-slot="vipercode-lane"
-                data-active={target === lane() ? "" : undefined}
-                aria-pressed={target === lane()}
-                title={language.t("shell.egress.laneHint", { lane: laneLabel(target) })}
-                onClick={() => void engine()?.setLane(target)}
-              >
-                <span data-slot="vipercode-live-dot" data-state={dot(target)} aria-hidden="true" />
-                {laneLabel(target)}
-              </button>
-            )}
-          </For>
-        </div>
-
         <div data-slot="vipercode-egress-actions">
           <button
             type="button"
             data-slot="vipercode-rotate"
-            disabled={busy() || working() || !state()}
+            disabled={busy() || working() || !state() || !engine()}
             title={language.t("shell.egress.rotateHint")}
             onClick={() => void rotate()}
           >
@@ -154,6 +120,7 @@ export function VipercodeEgress() {
             data-armed={state()?.armed ? "" : undefined}
             aria-pressed={state()?.armed ?? false}
             title={language.t("shell.egress.armHint")}
+            disabled={!engine() || !state()}
             onClick={() => void engine()?.arm(!state()?.armed)}
           >
             <Icon name="lock" />
@@ -172,7 +139,6 @@ export function VipercodeEgress() {
             {state()!.lastError}
           </p>
         </Show>
-      </section>
-    </Show>
+    </section>
   )
 }

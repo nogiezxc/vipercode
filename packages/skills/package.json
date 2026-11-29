@@ -1,12 +1,13 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@opencode/skills",
-  "version": "2.2.9",
+  "version": "2.2.11",
   "type": "module",
   "license": "MIT",
   "files": [
     "dist",
-    "src/catalog.generated.json"
+    "src/catalog.generated.json",
+    "src/impeccable.generated.json"
   ],
   "exports": {
     ".": "./src/index.ts",

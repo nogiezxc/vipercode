@@ -7,6 +7,7 @@ import { createPluginBridge } from "../plugins"
 import { createDesktopFiles } from "./files"
 import { createEgressPlatform } from "./egress"
 import { createPresetPlatform } from "./presets"
+import { createUpdatesPlatform } from "./updates"
 import { createDesktopMenuAction } from "./menu"
 import { createDesktopNotify } from "./notifications"
 import { createDesktopStorage } from "./storage"
@@ -58,6 +59,7 @@ export function createDesktopPlatform(api: ElectronAPI, windowState: DesktopWind
     },
     plugins: createPluginBridge(),
     egress: createEgressPlatform(api),
+    updates: createUpdatesPlatform(api),
     presets: createPresetPlatform(api),
   }
 }

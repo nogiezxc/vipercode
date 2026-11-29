@@ -1,89 +1,4 @@
-/* ── the strip ──────────────────────────────────────────────────────────────
-   One row, window-wide, under the panels. Everything in it is a control; nothing
-   in it is decoration, so the eye can learn it once and stop reading it. */
-
-[data-slot="egress-status"] {
-  position: relative;
-  z-index: 20;
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-  min-height: 30px;
-  padding: 0 8px;
-  border-top: 1px solid var(--v2-border-border-muted);
-  background: var(--v2-background-bg-layer-01);
-  color: var(--v2-text-text-muted);
-  font-size: 11px;
-  line-height: 1;
-  user-select: none;
-  overflow: hidden;
-}
-
-[data-slot="egress-status"] svg {
-  width: 12px;
-  height: 12px;
-  flex: 0 0 auto;
-}
-
-/* The brand doubles as the panel's door: the strip never needs its own settings icon. */
-[data-slot="egress-brand"] {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--v2-text-text-muted);
-  font: inherit;
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-[data-slot="egress-brand"]:hover {
-  background: var(--v2-overlay-simple-overlay-hover);
-  color: var(--v2-text-text-base);
-}
-
-[data-slot="egress-lanes"] {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 1px;
-  border-radius: 6px;
-  background: var(--v2-background-bg-layer-02);
-}
-
-[data-slot="egress-lane"] {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--v2-text-text-muted);
-  font: inherit;
-  font-size: 11px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-[data-slot="egress-lane"]:hover {
-  background: var(--v2-overlay-simple-overlay-hover);
-  color: var(--v2-text-text-base);
-}
-
-[data-slot="egress-lane"][data-active] {
-  background: var(--v2-background-bg-layer-04);
-  box-shadow: inset 0 0 0 1px var(--v2-border-border-base);
-  color: var(--v2-text-text-base);
-}
+/* ── route health dot ────────────────────────────────────────────────────── */
 
 [data-slot="egress-dot"] {
   display: inline-block;
@@ -112,99 +27,9 @@
   animation: egress-pulse 900ms ease-in-out infinite;
 }
 
-[data-slot="egress-trace"] {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-family: var(--v2-font-family-code);
-  font-size: 11px;
-}
-
-[data-slot="egress-ip"] {
-  max-width: 210px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--v2-text-text-base);
-}
-
-[data-slot="egress-ip"][data-muted] {
-  font-family: var(--v2-font-family-sans);
-  color: var(--v2-text-text-faint);
-}
-
-[data-slot="egress-loc"],
-[data-slot="egress-colo"] {
-  color: var(--v2-text-text-muted);
-  white-space: nowrap;
-}
-
-[data-slot="egress-colo"]::before {
-  content: "·";
-  margin-inline-end: 6px;
-  color: var(--v2-text-text-faint);
-}
-
-[data-slot="egress-actions"] {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-inline-start: auto;
-  min-width: 0;
-}
-
-[data-slot="egress-phase"] {
-  font-size: 9.5px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--v2-text-text-muted);
-  white-space: nowrap;
-}
-
-[data-slot="egress-fault"] {
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--v2-state-fg-danger);
-  font-family: var(--v2-font-family-code);
-}
-
-[data-slot="egress-button"] {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 8px;
-  border: 1px solid var(--v2-border-border-base);
-  border-radius: 5px;
-  background: var(--v2-background-bg-layer-02);
-  color: var(--v2-text-text-base);
-  font: inherit;
-  font-size: 11px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-[data-slot="egress-button"]:hover:not(:disabled) {
-  background: var(--v2-background-bg-layer-04);
-}
-
-[data-slot="egress-button"]:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-[data-slot="egress-button"][data-tone="accent"] {
-  border-color: color-mix(in srgb, var(--v2-text-text-accent) 45%, transparent);
-  color: var(--v2-text-text-accent);
-}
-
-[data-slot="egress-button"][data-tone="armed"] {
-  border-color: color-mix(in srgb, var(--v2-state-fg-success) 45%, transparent);
-  background: color-mix(in srgb, var(--v2-state-fg-success) 10%, transparent);
-  color: var(--v2-state-fg-success);
+[data-slot="egress-dot"][data-state="unknown"] {
+  background: var(--v2-border-border-muted);
+  box-shadow: inset 0 0 0 1px var(--v2-border-border-base);
 }
 
 @keyframes egress-pulse {
@@ -217,36 +42,63 @@
   }
 }
 
-/* A narrow window keeps the dots and drops the words before it drops a control. */
-@media (max-width: 1080px) {
-  [data-slot="egress-lane"] [data-slot="egress-lane-label"] {
-    display: none;
-  }
-
-  [data-slot="egress-lane"] {
-    padding: 0 6px;
-  }
-}
-
-@media (max-width: 860px) {
-  [data-slot="egress-colo"],
-  [data-slot="egress-phase"],
-  [data-slot="egress-button"] span {
-    display: none;
-  }
-
-  [data-slot="egress-button"] {
-    padding: 0 6px;
-  }
-}
-
 /* ── the panel ───────────────────────────────────────────────────────────── */
 
+.egress-dialog {
+  width: min(calc(100vw - 48px), 880px);
+  height: min(calc(100vh - 72px), 740px);
+}
+
+.egress-dialog [data-slot="dialog-content"] {
+  overflow: hidden;
+}
+
 .egress-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  grid-template-areas:
+    "now warp"
+    "behaviour history";
+  align-content: start;
+  align-items: start;
+  gap: 20px 24px;
   min-width: 0;
+  min-height: 0;
+  padding: 0 20px 18px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.egress-panel > [data-slot="egress-notice"] {
+  grid-column: 1 / -1;
+}
+
+.egress-panel > [data-pane="now"] {
+  grid-area: now;
+}
+
+.egress-panel > [data-pane="warp"] {
+  grid-area: warp;
+}
+
+.egress-panel > [data-pane="history"] {
+  grid-area: history;
+}
+
+.egress-panel > [data-pane="behaviour"] {
+  grid-area: behaviour;
+}
+
+@media (max-width: 720px) {
+  .egress-panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "now"
+      "warp"
+      "behaviour"
+      "history";
+    padding: 0 16px 16px;
+  }
 }
 
 [data-slot="egress-notice"] {
@@ -284,6 +136,15 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--v2-border-border-muted);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--v2-background-bg-layer-01) 70%, transparent);
+}
+
+[data-slot="egress-section-head"] {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--v2-border-border-muted);
 }
 
 [data-slot="egress-section-head"] {
@@ -295,10 +156,8 @@
 
 [data-slot="egress-section-head"] h3 {
   margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--v2-text-text-muted);
 }
 
@@ -336,7 +195,7 @@
 
 [data-slot="egress-readout"] {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
   margin: 0;
   padding: 1px;
@@ -348,17 +207,14 @@
 [data-slot="egress-readout"] > div {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
+  gap: 5px;
+  min-height: 46px;
+  padding: 9px 11px;
   background: var(--v2-background-bg-layer-01);
 }
 
-[data-slot="egress-readout"] > div[data-slot="egress-wide"] {
-  grid-column: span 2;
-}
-
 [data-slot="egress-readout"] dt {
-  font-size: 10px;
+  font-size: 9.5px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--v2-text-text-faint);
@@ -375,6 +231,10 @@
 
 [data-slot="egress-readout"] dd[data-tone="bad"] {
   color: var(--v2-state-fg-danger);
+}
+
+[data-slot="egress-readout"] > div[data-slot="egress-wide"] {
+  grid-column: span 2;
 }
 
 [data-slot="egress-readout"] dd[data-tone="ok"] {
@@ -535,13 +395,13 @@
   padding: 10px;
   border-radius: 8px;
   border: 1px dashed var(--v2-border-border-muted);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--v2-text-text-faint);
 }
 
 [data-slot="egress-form"] {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 10px 14px;
 }
 
@@ -569,7 +429,7 @@
 [data-slot="egress-field"] input {
   grid-column: 2;
   min-width: 0;
-  height: 26px;
+  height: 40px;
   padding: 0 8px;
   border: 1px solid var(--v2-border-border-base);
   border-radius: 6px;
@@ -577,7 +437,7 @@
   color: var(--v2-text-text-base);
   font: inherit;
   font-family: var(--v2-font-family-code);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 [data-slot="egress-field"] input:focus-visible {

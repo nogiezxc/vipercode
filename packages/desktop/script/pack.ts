@@ -88,15 +88,18 @@ async function writeUpdateConfig(resources: string) {
   if (!publish) return
 
   const name: string = (await Bun.file("package.json").json()).name
-  await Bun.write(
-    path.join(resources, "app-update.yml"),
-    [
-      `provider: ${publish.provider}`,
-      `url: ${publish.url}`,
-      `channel: ${publish.channel}`,
-      `updaterCacheDirName: '${name.replace(/[/\\:*?"<>|]/g, "").toLowerCase()}-updater'`,
-    ].join("\n") + "\n",
-  )
+  const feed: Record<string, unknown> = publish as Record<string, unknown>
+  const lines = [`provider: ${feed.provider}`]
+
+  for (const key of ["owner", "repo", "url", "channel", "token"] as const) {
+    const value = feed[key]
+    if (typeof value === "string" && value) lines.push(`${key}: ${value}`)
+  }
+
+  if (feed.private === true) lines.push("private: true")
+  lines.push(`updaterCacheDirName: '${name.replace(/[/\\:*?"<>|]/g, "").toLowerCase()}-updater'`)
+
+  await Bun.write(path.join(resources, "app-update.yml"), lines.join("\n") + "\n")
 }
 
 // electron-updater's generic provider fetches a feed file before any download and verifies the artifact

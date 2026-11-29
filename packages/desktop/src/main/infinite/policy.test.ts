@@ -2,8 +2,13 @@ import { describe, expect, test } from "bun:test"
 import type { ProviderVerdict } from "../../shared/infinite"
 import { freshExit, gateVerdict, patchPasses, patchStrategy, resolveHunt } from "./policy"
 
-function verdict(status: ProviderVerdict["status"]): ProviderVerdict {
-  return { status, ip: "203.0.113.9", model: "viper", code: status === "ok" ? 200 : 429, at: 1, detail: "" }
+function verdict(
+  status: ProviderVerdict["status"],
+  retryAfterMs = 0,
+  detail = "",
+  scope: ProviderVerdict["scope"] = "exit",
+): ProviderVerdict {
+  return { status, scope, ip: "2606:4700:4700::9", model: "viper", code: status === "ok" ? 200 : 429, at: 1, detail, retryAfterMs }
 }
 
 describe("gateVerdict", () => {
@@ -15,12 +20,31 @@ describe("gateVerdict", () => {
     expect(gateVerdict(null)).toBe("accept")
   })
 
-  test("a refused address is burned so it is never published", () => {
+  test("an exit-scoped refusal is burned so it is never published", () => {
     expect(gateVerdict(verdict("limited"))).toBe("burn")
   })
 
-  test("a limit under a real key blocks the hunt instead of burning exits", () => {
-    expect(gateVerdict(verdict("limited"), true)).toBe("block")
+  test("an exit-scoped limit with a short window still burns the exit", () => {
+    expect(gateVerdict(verdict("limited", 30_000))).toBe("burn")
+  })
+
+  test("an exit-scoped limit keeps burning across a long window", () => {
+    // A plain 429 names the route that asked; the next registration gets its own allowance.
+    expect(gateVerdict(verdict("limited", 59_536_000))).toBe("burn")
+  })
+
+  test("an account-scoped refusal holds the exit instead of burning it", () => {
+    // The pool is the thing a burn spends, and an allowance that follows the client is
+    // cleared by the identity cycle, not by the next address. Burning here parked every
+    // recovery in Fault with the pool spent and the same refusal still standing.
+    expect(
+      gateVerdict(verdict("limited", 30_000, "the free allowance is not per-exit", "identity")),
+    ).toBe("hold")
+    expect(gateVerdict(verdict("limited", 0, "this is an account-scoped limit", "identity"))).toBe("hold")
+  })
+
+  test("an account-scoped refusal with no window still holds", () => {
+    expect(gateVerdict(verdict("limited", 0, "FreeUsageLimitError", "identity"))).toBe("hold")
   })
 
   test("an answer that named nothing is held, not accepted and not burned", () => {
@@ -29,26 +53,38 @@ describe("gateVerdict", () => {
 })
 
 describe("freshExit", () => {
-  const base = { from: "198.51.100.1", exits: ["198.51.100.2"], burned: new Set(["198.51.100.3"]) }
+  const base = {
+    from: ["198.51.100.1", "2606:4700:4700::1"],
+    exits: ["198.51.100.2", "2606:4700:4700::2"],
+    burned: new Set(["198.51.100.3", "2606:4700:4700::3"]),
+  }
 
-  test("an unseen address passes", () => {
-    expect(freshExit({ ...base, ip: "203.0.113.7" })).toBe(true)
+  test("an unseen IPv6 exit passes", () => {
+    expect(freshExit({ ...base, addresses: ["2606:4700:4700::7"] })).toBe(true)
   })
 
-  test("the exit the limit arrived on is never fresh", () => {
-    expect(freshExit({ ...base, ip: "198.51.100.1" })).toBe(false)
+  test("an IPv4 witness is ignored", () => {
+    expect(freshExit({ ...base, addresses: ["198.51.100.1", "2606:4700:4700::7"] })).toBe(true)
   })
 
-  test("a recently published exit is spent", () => {
-    expect(freshExit({ ...base, ip: "198.51.100.2" })).toBe(false)
+  test("a reused IPv6 address disqualifies the exit", () => {
+    expect(freshExit({ ...base, addresses: ["2606:4700:4700::1"] })).toBe(false)
   })
 
-  test("a refused exit is never fresh again", () => {
-    expect(freshExit({ ...base, ip: "198.51.100.3" })).toBe(false)
+  test("a recently published IPv6 address is spent", () => {
+    expect(freshExit({ ...base, addresses: ["2606:4700:4700::2"] })).toBe(false)
   })
 
-  test("an empty address is not an address", () => {
-    expect(freshExit({ ...base, ip: "" })).toBe(false)
+  test("a refused IPv6 address is never fresh again", () => {
+    expect(freshExit({ ...base, addresses: ["2606:4700:4700::3"] })).toBe(false)
+  })
+
+  test("an empty address set is not an exit", () => {
+    expect(freshExit({ ...base, addresses: [] })).toBe(false)
+  })
+
+  test("an IPv4-only witness set is not an exit", () => {
+    expect(freshExit({ ...base, addresses: ["198.51.100.9"] })).toBe(false)
   })
 })
 
@@ -57,8 +93,8 @@ describe("patch ladder", () => {
     expect([1, 2, 3, 4, 5, 6].map(patchStrategy)).toEqual([0, 1, 2, 0, 1, 2])
   })
 
-  test("only the third shape spends a second registration", () => {
-    expect([0, 1, 2].map(patchPasses)).toEqual([1, 1, 2])
+  test("every shape spends exactly one registration", () => {
+    expect([0, 1, 2].map(patchPasses)).toEqual([1, 1, 1])
   })
 
   test("a zero or negative attempt still names a real shape", () => {

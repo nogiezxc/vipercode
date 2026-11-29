@@ -37,7 +37,6 @@ import { useSessionFork } from "../fork"
 import { SessionComposerRegion } from "./session-composer-region"
 import { createSessionComposerController, type SessionComposerController } from "./controller"
 import { SessionQueuePanel } from "./queue-panel"
-import { SessionGoLimitTray } from "./go-limit-tray"
 import { SessionActivityChips, type SessionActivityItem } from "./activity-chips"
 import { SessionComposerLane, useComposerLaneAlignment } from "./composer-lane"
 import { contextTokens, SessionContextMeter } from "./context-meter"
@@ -266,13 +265,13 @@ export function createActiveSessionRegion(input: {
 
       if (!sessionID || event.data.sessionID !== sessionID) return
 
-      if (type !== "provider.free-limit" && type !== "provider.go-limit") return
+      if (!/^provider\..*-limit$/.test(type)) return
 
       // An armed engine keeps the turn going itself; handing the text back would race the
       // automatic resend and put a duplicate prompt in the composer.
       const egressState = platform.egress?.state()
       const egressSettings = platform.egress?.settings()
-      if (egressState?.armed && egressSettings?.autoRecover && egressSettings?.watchLimits && egressSettings?.quotaRotates) return
+      if (egressState?.armed && egressSettings?.autoRecover && egressSettings?.watchLimits) return
 
       if (recalled.has(event.data.assistantMessageID)) return
       recalled.add(event.data.assistantMessageID)
@@ -644,10 +643,6 @@ export function ActiveSessionComposerRegion(props: {
             )}
           </Show>
           <SessionQueuePanel queue={props.model.queue} hidden={props.model.region.state.blocked()} />
-          <SessionGoLimitTray
-            sessionID={props.session.identity.params.id}
-            selection={() => props.model.composer.model.selection}
-          />
         </Show>
       }
       composer={

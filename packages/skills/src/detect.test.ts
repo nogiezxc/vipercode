@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { detect, search, tokenize } from "./detect.ts"
+import { detect, search, tokenize } from "./detect.js"
 import type { Fingerprint } from "./schema.ts"
 
 const frontend: Fingerprint = {
@@ -61,6 +61,20 @@ describe("detect", () => {
     const result = detect("build a landing page with animations", frontend)
     for (const item of result) expect(item.id.includes("/") || item.id.length > 0).toBe(true)
     expect(result.every((item) => item.score >= 12)).toBe(true)
+  })
+
+  test("a shared verb does not outrank the skill the prompt actually names", () => {
+    // "write" is in half the catalog's names. Matching it plus "this repo has TypeScript"
+    // used to put write-a-test above every frontend skill on a react prompt.
+    const result = detect("write a react component with a skeleton loader", frontend)
+    expect(result[0]?.id.startsWith("frontend/")).toBe(true)
+    expect(result.some((item) => item.id === "quality/write-a-test")).toBe(false)
+  })
+
+  test("one generic name term alone cannot ride project evidence over the line", () => {
+    // "image" is a name term of a frontend image-prompt skill, and the repo is TypeScript.
+    const result = detect("harden the docker image", { ...frontend, languages: ["typescript", "dockerfile"] })
+    expect(result.some((item) => item.id.includes("app-screen-image-prompts"))).toBe(false)
   })
 
   test("respects the limit", () => {

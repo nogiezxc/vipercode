@@ -31,6 +31,22 @@ if (built) await copyBuiltCliToResources(cli)
 
 if (!built) await downloadCliToResources(channel === "beta" ? "beta" : undefined)
 
+// A local CLI build takes its channel from the git branch, so `packages/cli/dist` on main is a
+// "main" engine: it registers `service-main.json` and delivers its database under a different
+// name. The window only reads the desktop channel's registry, so that pairing ships an app that
+// hangs on its splash. Refuse the bundle here instead of after packaging.
+if (built) {
+  const { bundledVersion, verifyBundledChannel } = await import("./engine-contract")
+  const resources = path.join(dir, "resources")
+  const version = bundledVersion(resources)
+  const check = verifyBundledChannel(channel, version)
+  if (!check.ok)
+    throw new Error(
+      `bundled engine is '${version}' (channel '${check.actual}'), but this desktop build is channel '${channel}'.` +
+        ` Rebuild it with OPENCODE_CHANNEL=${channel}: bun run --cwd packages/cli build -- --single --baseline`,
+    )
+}
+
 // The pinned engine must still serve what the window calls. A release that bundles an engine with a
 // dropped route would break every install before adoption ever runs, so it stops here instead.
 if (process.env.VIPERCODE_ENGINE_GATE !== "off") {

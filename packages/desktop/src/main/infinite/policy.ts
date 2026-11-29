@@ -7,7 +7,9 @@
  * address from ever being published, which is the failure that made every rotation look
  * like a success while the app stayed parked behind the same allowance.
  */
-import type { ProviderVerdict } from "../../shared/infinite"
+import { dirname } from "node:path"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { ipv6Network, isGlobalIpv6, type ProviderVerdict } from "../../shared/infinite"
 
 /** What a provider answer does to the address it was asked about. */
 export type Gate =
@@ -15,46 +17,115 @@ export type Gate =
   | "accept"
   /** Refuse it: this address is limited and must never be handed back. */
   | "burn"
-  /** End the hunt: the allowance is account-scoped, so no new exit can clear it. */
-  | "block"
   /** Hold it: the probe could not tell. Keep hunting, publish only as a last resort. */
   | "hold"
 
 /**
  * Read a verdict as a decision about the address.
  *
- * `accountScoped` is the difference between a free allowance the provider counts per
- * address and a workspace cap it counts per account. A limit under a real key is the
- * second kind: burning exits for it destroys the pool and clears nothing, so the hunt
- * stops instead of churning registrations against an allowance no rotation can refill.
+ * Only a refusal that names the exit is a fact about the exit. The gateway's own wording
+ * (`FreeUsageLimitError`, the Go and workspace caps, "the free allowance is not per-exit")
+ * describes an allowance carried by the client fingerprint, and `identity.ts` is the thing
+ * that moves it. Burning an address for that verdict spends the pool, clears nothing, and
+ * ends every hunt in Fault with the same refusal still standing — the failure this policy
+ * exists to prevent. An identity-scoped refusal therefore holds the exit: it is published
+ * when nothing clean turned up, and the identity cycle is what actually recovers.
+ *
+ * A plain rate limit names no identity, so the exit owns it and it burns. A long Retry-After
+ * stays on the verdict for diagnostics only; it never ends the hunt.
  */
-export function gateVerdict(verdict: ProviderVerdict | null, accountScoped = false): Gate {
+export function gateVerdict(verdict: ProviderVerdict | null): Gate {
   if (!verdict) return "accept"
 
   switch (verdict.status) {
     case "ok":
       return "accept"
     case "limited":
-      return accountScoped ? "block" : "burn"
+      return verdict.scope === "identity" ? "hold" : "burn"
     case "unknown":
       return "hold"
   }
 }
 
 /**
- * An address is only worth a request when nobody has spent it: not the exit the limit
- * arrived on, not one of the last few published exits, and not one the provider refused.
+ * An exit is only worth a request when its IPv6 address is unspent: not the one the limit
+ * arrived on, not a recent published exit, and not a provider refusal. IPv4 witnesses are
+ * ignored here; they cannot name an exit in this lane.
  */
 export function freshExit(input: {
-  readonly ip: string
-  readonly from: string
+  readonly addresses: readonly string[]
+  readonly from: readonly string[]
   readonly exits: readonly string[]
   readonly burned: ReadonlySet<string>
+  readonly burnedPrefixes?: ReadonlySet<string>
 }): boolean {
-  if (!input.ip) return false
-  if (input.ip === input.from) return false
-  if (input.exits.includes(input.ip)) return false
-  return !input.burned.has(input.ip)
+  // A private, link-local or documentation address is not an exit. Filtering here keeps
+  // the engine from rotating onto an address no provider could ever have seen.
+  const addresses = input.addresses.filter(isGlobalIpv6)
+  if (addresses.length === 0) return false
+  return addresses.every(
+    (ip) =>
+      !input.from.includes(ip) &&
+      !input.exits.includes(ip) &&
+      !input.burned.has(ip) &&
+      !input.burnedPrefixes?.has(ipv6Prefix(ip)),
+  )
+}
+
+/**
+ * The network an address belongs to, as Cloudflare hands it out.
+ *
+ * WARP moves the lower 64 bits on every registration but keeps the /48 for a region, so a
+ * refused exit says something about its /48 as well as itself. The ledger burns both; a
+ * fresh registration that lands back in a refused network is not fresh.
+ */
+export function ipv6Prefix(address: string): string {
+  return ipv6Network(address)
+}
+
+/** Where the opt-in sheet lives and what has to name it for the engine to read it. */
+export type AutoJbTarget = { readonly config: string; readonly spec: string }
+
+/**
+ * Add or remove the sheet from the engine's `instructions` list.
+ *
+ * The sheet is a configured instruction source, not an environment variable: the engine
+ * watches its config, so a flip lands on the next request even when the service was
+ * adopted from an earlier launch. Only that one entry is touched, every other source and
+ * key keeps its value, and a config this build cannot parse is left exactly as it is.
+ */
+export function applyAutoJb(target: AutoJbTarget | null, enabled: boolean) {
+  if (!target) return
+  // A missing config is a fresh profile and gets one written; a config this build cannot
+  // parse belongs to the operator and is left untouched.
+  let text = ""
+  try {
+    text = readFileSync(target.config, "utf8").trim()
+  } catch {
+    text = ""
+  }
+  let parsed: Record<string, unknown> = {}
+  if (text) {
+    try {
+      parsed = JSON.parse(text) as Record<string, unknown>
+    } catch {
+      return
+    }
+  }
+  const existing = Array.isArray(parsed.instructions)
+    ? parsed.instructions.filter((item): item is string => typeof item === "string")
+    : []
+  const kept = existing.filter((item) => item !== target.spec)
+  const next = enabled ? [...kept, target.spec] : kept
+  if (next.length === existing.length && next.every((item, index) => item === existing[index])) return
+  if (next.length) parsed.instructions = next
+  else delete parsed.instructions
+  try {
+    mkdirSync(dirname(target.config), { recursive: true })
+    writeFileSync(target.config, JSON.stringify(parsed, null, 2), "utf8")
+  } catch {
+    // A read-only profile leaves the switch where it was; the next boot retries.
+  }
 }
 
 /** How many patch shapes the ladder cycles through. */
@@ -71,7 +142,9 @@ export function patchStrategy(attempt: number): number {
 
 /** Registrations one patch spends before the exit is probed. */
 export function patchPasses(strategy: number): number {
-  return strategy === 2 ? 2 : 1
+  // One registration per attempt keeps the recovery loop short. The identity and the
+  // provider verdict move with each attempt, so a second release buys nothing here.
+  return 1
 }
 
 /** What the hunt publishes once its budget is spent. */

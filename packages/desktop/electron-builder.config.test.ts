@@ -130,6 +130,8 @@ test("shared packaging defaults", async () => {
   expect(config.files).toContain("!resources/opencode-cli*")
   expect(config.extraResources).toEqual([
     { from: "resources/", to: "", filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"] },
+    // The opt-in instruction sheet ships beside the asar, not inside it.
+    { from: "resources/auto-jb", to: "auto-jb" },
     // Inert local preset data. Empty by default; entries are user-supplied.
     { from: "../../presets.json", to: "presets.json" },
     { from: "../../community-presets.json", to: "community-presets.json" },

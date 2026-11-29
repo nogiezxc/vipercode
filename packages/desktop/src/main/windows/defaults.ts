@@ -47,8 +47,11 @@ export function storedZoomLevel() {
 }
 
 export function titlebarOverlay(mode: "light" | "dark" = tone(), zoom = 1) {
+  // The renderer paints its caption strip in the "deep" surface. The native control overlay sits
+  // beside it, so it gets the same opaque colour instead of a transparent hole that showed the
+  // page base through one half of the strip.
   return {
-    color: "#00000000",
+    color: mode === "dark" ? "#1d1d1d" : "#e7e9eb",
     symbolColor: mode === "dark" ? "white" : "black",
     height: Math.max(titlebarHeight, Math.round(titlebarHeight * zoom)),
   }

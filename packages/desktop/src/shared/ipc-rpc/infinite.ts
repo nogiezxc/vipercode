@@ -1,10 +1,12 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 
-const Lane = Schema.Literals(["direct", "warp", "tor", "proxy"])
+const Lane = Schema.Literals(["warp"])
 
 const Trace = Schema.Struct({
   ip: Schema.String,
+  ipv4: Schema.String,
+  ipv6: Schema.String,
   loc: Schema.String,
   colo: Schema.String,
   warp: Schema.String,
@@ -16,6 +18,10 @@ const Rotation = Schema.Struct({
   lane: Lane,
   from: Schema.String,
   to: Schema.String,
+  fromV4: Schema.String,
+  toV4: Schema.String,
+  fromV6: Schema.String,
+  toV6: Schema.String,
   ms: Schema.Number,
   ok: Schema.Boolean,
   verified: Schema.Boolean,
@@ -24,11 +30,13 @@ const Rotation = Schema.Struct({
 
 const Provider = Schema.Struct({
   status: Schema.Literals(["ok", "limited", "unknown"]),
+  scope: Schema.Literals(["exit", "identity"]),
   ip: Schema.String,
   model: Schema.String,
   code: Schema.Number,
   at: Schema.Number,
   detail: Schema.String,
+  retryAfterMs: Schema.Number,
 })
 
 const Health = Schema.Struct({
@@ -59,8 +67,10 @@ export const InfiniteState = Schema.Struct({
   lastError: Schema.String,
   history: Schema.Array(Rotation),
   health: Schema.Array(Health),
+  refusedExits: Schema.Number,
   watch: Schema.String,
   lastRecovery: Schema.NullOr(Recovery),
+  holdUntil: Schema.Number,
   provider: Schema.NullOr(Provider),
   updateAvailable: Schema.Boolean,
   updateVersion: Schema.String,
@@ -68,15 +78,14 @@ export const InfiniteState = Schema.Struct({
 
 export const InfiniteSettings = Schema.Struct({
   autoRecover: Schema.Boolean,
+  /** The opt-in instruction sheet appended to every session system prompt. */
+  autoJailbreak: Schema.Boolean,
   cooldownMs: Schema.Number,
   tries: Schema.Number,
   rotateTimeoutMs: Schema.Number,
   probeTimeoutMs: Schema.Number,
   resume: Schema.Boolean,
-  fallback: Schema.Array(Lane),
-  pinnedProxy: Schema.String,
   watchLimits: Schema.Boolean,
-  quotaRotates: Schema.Boolean,
   verifyProvider: Schema.Boolean,
   providerEndpoint: Schema.String,
   providerModel: Schema.String,
@@ -87,12 +96,15 @@ export const InfiniteRotateResult = Schema.Struct({
   ok: Schema.Boolean,
   from: Schema.String,
   to: Schema.String,
+  fromV4: Schema.String,
+  toV4: Schema.String,
+  fromV6: Schema.String,
+  toV6: Schema.String,
   lane: Lane,
   ms: Schema.Number,
   error: Schema.String,
 })
 
-/** The live engine state, sent whole on every change. */
 export const InfiniteGetState = Rpc.make("InfiniteGetState", { success: InfiniteState })
 
 export const InfiniteGetSettings = Rpc.make("InfiniteGetSettings", { success: InfiniteSettings })
@@ -102,33 +114,33 @@ export const InfiniteSetSettings = Rpc.make("InfiniteSetSettings", {
   success: InfiniteSettings,
 })
 
-/** Put a lane in place without rotating: wires the endpoint and probes once. */
 export const InfiniteSetLane = Rpc.make("InfiniteSetLane", {
   payload: { lane: Lane },
   success: InfiniteState,
 })
 
-/** Rotate to a fresh address on the current lane, or on `lane` when one is named. */
 export const InfiniteRotate = Rpc.make("InfiniteRotate", {
-  payload: { lane: Schema.optionalKey(Lane) },
+  // sessionID lets the engine keep that session's own exit history, so a limit rotation never
+  // hands it back an address it already answered through.
+  payload: {
+    lane: Schema.optionalKey(Lane),
+    recovery: Schema.optionalKey(Schema.Boolean),
+    sessionID: Schema.optionalKey(Schema.String),
+  },
   success: InfiniteRotateResult,
 })
 
-/** Arm or disarm automatic recovery without touching the rest of the settings. */
 export const InfiniteArm = Rpc.make("InfiniteArm", {
   payload: { armed: Schema.Boolean },
   success: InfiniteState,
 })
 
-/** Probe every lane and refresh the health column. */
 export const InfiniteCheckLanes = Rpc.make("InfiniteCheckLanes", { success: InfiniteState })
 
-/** Feed the engine a sidecar log line; it decides whether the line is a limit. */
 export const InfiniteObserve = Rpc.make("InfiniteObserve", {
   payload: { line: Schema.String },
 })
 
-/** Ask the engine whether a newer CLI release is available. */
 export const InfiniteCheckUpdate = Rpc.make("InfiniteCheckUpdate", {
   success: Schema.Struct({
     available: Schema.Boolean,
@@ -136,7 +148,6 @@ export const InfiniteCheckUpdate = Rpc.make("InfiniteCheckUpdate", {
   }),
 })
 
-/** Download and install the latest CLI release. */
 export const InfiniteApplyUpdate = Rpc.make("InfiniteApplyUpdate", {
   success: Schema.Struct({
     ok: Schema.Boolean,

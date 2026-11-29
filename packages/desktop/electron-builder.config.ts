@@ -53,10 +53,19 @@ function resolvePublish(): Configuration["publish"] {
 
   if (!repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return null
 
+  const [owner, name] = repo.split("/")
+  const channel = process.env.VIPERCODE_UPDATE_CHANNEL ?? "latest"
+  const token = process.env.VIPERCODE_UPDATE_TOKEN?.trim()
+
+  // A private release page cannot be read anonymously, so the feed switches to the GitHub
+  // provider, which sends this token. It lands in resources/app-update.yml of the installed
+  // build; only use it for a repository the app is allowed to read.
+  if (token) return { provider: "github", owner, repo: name, private: true, token, channel }
+
   return {
     provider: "generic",
     url: `https://github.com/${repo}/releases/latest/download`,
-    channel: process.env.VIPERCODE_UPDATE_CHANNEL ?? "latest",
+    channel,
   }
 }
 
@@ -80,6 +89,10 @@ const getBase = (appId: string): Configuration => {
   return {
     artifactName: "vipercode-desktop-${os}-${arch}.${ext}",
     publish: resolvePublish(),
+    // Smaller NSIS payload: same files, maximum compression. The cost is pack time only.
+    compression: "maximum",
+    // Every Electron locale is a full .pak. The app is English-only, so ship the one it reads.
+    electronLanguages: ["en-US"],
     directories: {
       output: "dist",
       buildResources: "resources",
@@ -100,6 +113,8 @@ const getBase = (appId: string): Configuration => {
       "!out/**/*.map",
       "resources/**/*",
       "!resources/opencode-cli*",
+      // NSIS artwork and the legacy desktop entry are build inputs, not runtime files.
+      "!resources/windows{,/**/*}",
       // Keep only the target platform's node-pty prebuild when cross-packaging with --cpu=*.
       ...CLI_BINARIES.filter((item) => item.os !== target.os || item.cpu !== target.cpu).map(
         (item) => `!**/node_modules/@lydell/node-pty-${item.os}-${item.cpu}{,/**/*}`,
@@ -112,6 +127,10 @@ const getBase = (appId: string): Configuration => {
       "!**/node_modules/**/*.d.{ts,cts,mts}",
       "!**/node_modules/**/*.d.{ts,cts,mts}.map",
       "!**/node_modules/**/*.{js,cjs,mjs}.map",
+      // Test trees and docs are never loaded by the running app; they are the largest
+      // dead payload inside the audit stack and its protocol packages.
+      "!**/node_modules/**/{test,tests,__tests__,fixtures,examples,docs}{,/**/*}",
+      "!**/node_modules/**/*.md",
       // These packages execute compiled JavaScript, not their sources.
       "!**/node_modules/ajv/lib{,/**/*}",
       "!**/node_modules/ajv-formats/src{,/**/*}",
@@ -125,6 +144,9 @@ const getBase = (appId: string): Configuration => {
         to: "",
         filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"],
       },
+      // The opt-in instruction sheet. It has to sit next to the asar, not inside it: the
+      // engine reads it from a real path, so it is copied out once on first use.
+      { from: "resources/auto-jb", to: "auto-jb" },
       // Inert local preset data. Empty by default; entries are user-supplied.
       {
         from: "../../presets.json",
@@ -268,7 +290,10 @@ export function getConfig() {
       return {
         ...base,
         appId,
-        productName: "Vipercode Dev",
+        // The executable is named from productName on Windows, so this is also the file the
+        // installer and shortcuts point at: one `vipercode.exe`, no duplicate copy.
+        productName: "vipercode",
+        win: { ...base.win, executableName: "vipercode" },
         deb: { fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
         rpm: {
           packageName: "vipercode-dev",

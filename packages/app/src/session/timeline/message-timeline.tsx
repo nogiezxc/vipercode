@@ -38,6 +38,8 @@ import {
 import { SessionHeaderSpacer } from "@/session/header/session-header"
 import { SessionHeaderGap } from "@/session/header/drag-area"
 import { SessionWorkingIndicator } from "@/session/header/session-working-indicator"
+import { recoveryStatus } from "../recovery-status"
+import { SessionRecoveryInline } from "../recovery-inline"
 
 type BlockingTask = { type: "shell" | "subagent"; partID: string; id?: string; label?: string }
 
@@ -410,7 +412,10 @@ function MessageTimelineView(
         "md:max-w-session md:mx-auto": props.centered,
       }}
     >
-      <div class={`flex h-9 items-center gap-2 pt-3 text-[13px] font-[530] leading-text-compact ${turnPadding()}`}>
+      <div class={`flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 pt-3 text-[13px] font-[530] leading-text-compact ${turnPadding()}`}>
+        <Show when={live() && recoveryStatus(sessionID())}>
+          <SessionRecoveryInline sessionID={sessionID()} />
+        </Show>
         <Show when={live() && showWorking()}>
           <div data-component="session-working" role="status">
             <TextShimmer text={language.t("session.timeline.working")} active />
@@ -443,21 +448,34 @@ function MessageTimelineView(
 
         return content?.type === "tool" && ["edit", "write"].includes(content.name)
       }}
-      renderRow={(row, onSizeChange) => (
-        <Show
-          when={Predicate.isTagged(row(), "Activity")}
-          fallback={<rowRenderer.Row row={row} onSizeChange={onSizeChange} />}
-        >
-          {(_) => {
-            // This row sits above input still waiting for delivery. Until live status first shows, it takes no room,
-            // so the waiting input keeps the place delivery leaves it. Once shown, the lane stays for the life of the
-            // row: Working hides and returns several times in one step, and each change would move that input 36px.
-            const shown = createMemo((was) => was || showWorking() || backgroundHintPresence.present(), false)
+      renderRow={(row, onSizeChange) => {
+        const current = row()
 
-            return <Show when={shown()}>{activity(() => true)}</Show>
-          }}
-        </Show>
-      )}
+        // The timeline tail owns the one live status. Limit rows would arrive from the
+        // failed step and read as a second, stale message.
+        if (
+          recoveryStatus(sessionID()) &&
+          Predicate.isTagged(current, "Error") &&
+          (current.kind?.includes("limit") || /limit|quota|429/i.test(current.text))
+        )
+          return <></>
+
+        return (
+          <Show
+            when={Predicate.isTagged(current, "Activity")}
+            fallback={<rowRenderer.Row row={row} onSizeChange={onSizeChange} />}
+          >
+            {(_) => {
+              const shown = createMemo(
+                (was) => was || showWorking() || backgroundHintPresence.present() || recoveryStatus(sessionID()),
+                false,
+              )
+
+              return <Show when={shown()}>{activity(() => true)}</Show>
+            }}
+          </Show>
+        )
+      }}
       header={
         <Show when={!props.hideHeader}>
           <SessionTitleHeader>

@@ -1,7 +1,7 @@
 export * as EngineGate from "./engine-gate"
 
 import { spawn } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { createServer } from "node:net"
 import path from "node:path"
 import { check, infoVersion, type Contract } from "./engine-contract"
@@ -57,19 +57,40 @@ interface Credentials {
   readonly password?: string
 }
 
+/**
+ * The engine registers itself under a channel-suffixed name when its channel is not one of
+ * the published ones — a source build on channel `main` writes `service-main.json`. Reading
+ * only `service.json` left the probe unauthenticated (401 forever) and failed the build gate
+ * with "engine did not answer /api/info in time", which is what kept the Windows installer
+ * from ever being produced.
+ */
 function serviceFile(root: string) {
-  return path.join(root, "state", "opencode", "service.json")
-}
+  const directory = path.join(root, "state", "opencode")
+  const exact = path.join(directory, "service.json")
+  if (existsSync(exact)) return exact
 
-function readCredentials(root: string, port: number): Credentials {
   try {
-    const parsed = JSON.parse(readFileSync(serviceFile(root), "utf8")) as { url?: string; password?: string }
-    if (parsed.url) return { url: parsed.url, password: parsed.password }
+    const newest = readdirSync(directory)
+      .filter((name) => name.startsWith("service") && name.endsWith(".json"))
+      .map((name) => ({ name, at: statSync(path.join(directory, name)).mtimeMs }))
+      .sort((a, b) => b.at - a.at)[0]
+    if (newest) return path.join(directory, newest.name)
   } catch {
-    // The engine writes this file late; the fixed port is enough until it does.
+    // No registry yet; the caller falls back to the port it chose.
   }
 
-  return { url: `http://127.0.0.1:${port}` }
+  return exact
+}
+
+function readCredentials(root: string, port: number, password?: string): Credentials {
+  try {
+    const parsed = JSON.parse(readFileSync(serviceFile(root), "utf8")) as { url?: string; password?: string }
+    if (parsed.url) return { url: parsed.url, password: parsed.password ?? password }
+  } catch {
+    // The engine writes this file late; the port and the printed password cover the gap.
+  }
+
+  return { url: `http://127.0.0.1:${port}`, password }
 }
 
 function authorised(credentials: Credentials) {
@@ -126,6 +147,14 @@ export async function gate(input: {
     stderr = (stderr + String(chunk)).slice(-4_000)
   })
 
+  // The engine also prints the password it generated. The registry file is the normal
+  // source, but a probe must not hang on one file name when the process already said it.
+  let stdout = ""
+  child.stdout?.on("data", (chunk) => {
+    stdout = (stdout + String(chunk)).slice(-4_000)
+  })
+  const printedPassword = () => /server password (\S+)/.exec(stdout)?.[1]
+
   const state: { exitCode: number | null } = { exitCode: null }
   child.on("exit", (code) => {
     state.exitCode = code
@@ -136,7 +165,7 @@ export async function gate(input: {
   }
 
   try {
-    let credentials = readCredentials(input.sandbox, port)
+    let credentials = readCredentials(input.sandbox, port, printedPassword())
     let info: unknown
     const deadline = started + READY_TIMEOUT_MS
 
@@ -150,7 +179,7 @@ export async function gate(input: {
         }
       }
 
-      credentials = readCredentials(input.sandbox, port)
+      credentials = readCredentials(input.sandbox, port, printedPassword())
       try {
         const response = await request(credentials, "/api/info")
         if (response.ok) info = await response.json()

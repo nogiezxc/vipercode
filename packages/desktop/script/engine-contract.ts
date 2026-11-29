@@ -43,6 +43,28 @@ export async function verifyBundledEngine(input: VerifyInput) {
   }
 }
 
+/**
+ * The channel a preview engine was built on, taken from its version string
+ * (`0.0.0-<channel>-<stamp>`). Published releases carry no channel in the version and are
+ * built for one of the shared names, so they are always compatible.
+ */
+export function versionChannel(version: string | undefined) {
+  if (!version) return undefined
+  return /^0\.0\.0-(.+)-[^-]+$/.exec(version)?.[1]
+}
+
+/**
+ * A preview engine registers itself under its channel (`service-<channel>.json`) and picks a
+ * channel-specific port and database. Bundling one whose channel differs from the desktop's
+ * ships an engine the window can never reach: the client polls the desktop's own registry
+ * name, gets a 401 from the stale entry, and the splash never clears.
+ */
+export function verifyBundledChannel(channel: string, version: string | undefined) {
+  const actual = versionChannel(version)
+  if (!version || !actual || actual === channel) return { ok: true as const }
+  return { ok: false as const, version, actual }
+}
+
 export function bundledVersion(resources = path.resolve(import.meta.dir, "../resources")) {
   try {
     return readFileSync(path.join(resources, "opencode-cli.version"), "utf8").trim() || undefined

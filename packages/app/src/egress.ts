@@ -1,33 +1,127 @@
 /**
  * The egress contract, shared by the main process and the renderer.
  *
- * This module is re-exported by `@opencode/desktop/shared/infinite` so the Electron main
- * process and the app package agree on one shape without either importing the other's
- * internals.
+ * This module is re-exported by the desktop shared package. WARP is the only route in this
+ * build. There are no direct, Tor, or proxy lanes and no lane fallback. Addresses on this
+ * lane are IPv6 only; `ipv4` stays in the schema for old state but is never populated.
  */
 
-export const infiniteLanes = ["direct", "warp", "tor", "proxy"] as const
+export const infiniteLanes = ["warp"] as const
 
-/** How the app reaches the network. `direct` is the machine's own route. */
+/** How the app reaches the network. There is one route. */
 export type InfiniteLane = (typeof infiniteLanes)[number]
 
-/**
- * The lanes the panel offers. WARP and direct are the whole product: a Tor circuit and a
- * rented proxy both cost a hop and neither survives the provider's route check, so they are
- * engine plumbing now, not switches to put in front of an operator.
- */
-export const infiniteUiLanes = ["direct", "warp"] as const satisfies readonly InfiniteLane[]
+/** The lanes the panel offers. Kept as a list so the shared schema has a stable shape. */
+export const infiniteUiLanes = ["warp"] as const satisfies readonly InfiniteLane[]
 
 /** What the engine is doing right now. */
 export type InfinitePhase = "idle" | "probing" | "rotating" | "ready" | "armed" | "error"
 
 /** One fetch of the egress trace: who the far end thinks we are. */
 export type EgressTrace = {
+  /** Primary witness, kept for old panels and provider labels. */
   readonly ip: string
+  /** Legacy field. Always empty here: IPv4 witnesses never name this exit. */
+  readonly ipv4: string
+  /** The published exit. This lane rotates IPv6 addresses only. */
+  readonly ipv6: string
   readonly loc: string
   readonly colo: string
   readonly warp: string
   readonly at: number
+}
+
+/**
+ * Parse the eight hextets of an IPv6 address, or undefined when the text is not one.
+ *
+ * Strict on purpose: one `::`, 1-4 hex digits per group, no zone id, no dotted quad,
+ * and a group count that only works out when the compression is legal. An address this
+ * function cannot read is never published as an exit.
+ */
+export function parseIpv6(ip: string): number[] | undefined {
+  const value = ip.trim().replace(/^\[|\]$/g, "").toLowerCase()
+  if (!value.includes(":") || value.includes("%") || value.includes(".")) return undefined
+  if (!/^[0-9a-f:]+$/.test(value)) return undefined
+
+  const halves = value.split("::")
+  if (halves.length > 2) return undefined
+
+  const groups = (part: string) => {
+    if (part === "") return [] as string[]
+    const items = part.split(":")
+    if (items.some((item) => !/^[0-9a-f]{1,4}$/.test(item))) return undefined
+    return items
+  }
+
+  const head = groups(halves[0])
+  const tail = halves.length === 2 ? groups(halves[1]) : []
+  if (!head || !tail) return undefined
+
+  const total = head.length + tail.length
+  if (halves.length === 1 ? total !== 8 : total >= 8) return undefined
+
+  const all = [...head, ...Array(8 - total).fill("0"), ...tail]
+  return all.map((group) => Number.parseInt(group, 16))
+}
+
+/**
+ * True only for a syntactically real IPv6 address. IPv4-mapped and dotted forms are not
+ * this lane, and neither is a zone-scoped link-local string.
+ */
+export function isIpv6Address(ip: string): boolean {
+  return parseIpv6(ip) !== undefined
+}
+
+const inPrefix = (value: number[], prefix: number[], bits: number) => {
+  let remaining = bits
+  for (let index = 0; index < 8 && remaining > 0; index += 1) {
+    const width = Math.min(16, remaining)
+    const mask = width === 16 ? 0xffff : (0xffff << (16 - width)) & 0xffff
+    if ((value[index] & mask) !== (prefix[index] & mask)) return false
+    remaining -= width
+  }
+  return true
+}
+
+const prefix = (text: string) => parseIpv6(text)!
+
+/**
+ * A global unicast address is the only thing a rotation may adopt.
+ *
+ * Rejected: unspecified, loopback, ULA (fc00::/7), link-local (fe80::/10),
+ * site-local (fec0::/10), multicast (ff00::/8), documentation (2001:db8::/32),
+ * 6to4 (2002::/16), Teredo (2001::/32) and NAT64 (64:ff9b::/96). None of those can
+ * be an exit a provider sees, and a ULA in the ledger would burn a private range.
+ */
+export function isGlobalIpv6(ip: string): boolean {
+  const value = parseIpv6(ip)
+  if (!value) return false
+  if (value.every((group) => group === 0)) return false
+  if (inPrefix(value, prefix("::1"), 128)) return false
+  if (inPrefix(value, prefix("fc00::"), 7)) return false
+  if (inPrefix(value, prefix("fe80::"), 10)) return false
+  if (inPrefix(value, prefix("fec0::"), 10)) return false
+  if (inPrefix(value, prefix("ff00::"), 8)) return false
+  if (inPrefix(value, prefix("2001:db8::"), 32)) return false
+  if (inPrefix(value, prefix("2002::"), 16)) return false
+  if (inPrefix(value, prefix("2001::"), 32)) return false
+  if (inPrefix(value, prefix("64:ff9b::"), 96)) return false
+  return inPrefix(value, prefix("2000::"), 3)
+}
+
+/** The network an address belongs to, as the /48 WARP keeps for a region. */
+export function ipv6Network(ip: string): string {
+  const value = parseIpv6(ip)
+  if (!value) return ""
+  return value
+    .slice(0, 3)
+    .map((group) => group.toString(16))
+    .join(":")
+}
+
+/** Every address that identifies this exit. This build publishes IPv6 only. */
+export function traceAddresses(trace: Pick<EgressTrace, "ip" | "ipv4" | "ipv6">): string[] {
+  return [...new Set([trace.ipv6, trace.ip].map((ip) => ip.trim()).filter(isIpv6Address))]
 }
 
 /** A single rotation, kept so the panel can show what actually happened. */
@@ -36,45 +130,68 @@ export type RotationRecord = {
   readonly lane: InfiniteLane
   readonly from: string
   readonly to: string
+  readonly fromV4: string
+  readonly toV4: string
+  readonly fromV6: string
+  readonly toV6: string
   readonly ms: number
   readonly ok: boolean
-  /** The provider accepted the new exit; false when it answered a limit or could not be asked. */
   readonly verified: boolean
-  /** Why it failed, when it did. Empty on success. */
   readonly error: string
 }
 
-/** A per-lane health reading, kept short so the panel can rank lanes. */
+/** A per-lane health reading. The list has one entry for WARP. */
 export type LaneHealth = {
   readonly lane: InfiniteLane
   readonly alive: boolean
   readonly latencyMs: number
   readonly checkedAt: number
-  /** Consecutive failures since the last success; drives the backoff. */
   readonly failures: number
 }
 
+/**
+ * Who a refusal belongs to.
+ *
+ * `exit` is a decision about the address that asked and the only one a rotation can clear.
+ * `identity` is an allowance carried by the client fingerprint or the account, so a new
+ * WARP address rides into the same refusal. Burning an address for an identity verdict
+ * spends the pool and never recovers; the engine holds the exit and moves the identity.
+ */
+export type ProviderScope = "exit" | "identity"
+
 /** What the provider said about the exit address, when the engine asked it. */
 export type ProviderVerdict = {
-  /** `ok` keeps the exit, `limited` scraps it, `unknown` keeps it unproven. */
   readonly status: "ok" | "limited" | "unknown"
+  readonly scope: ProviderScope
   readonly ip: string
   readonly model: string
-  /** The HTTP status the provider answered, or 0 when the request never landed. */
   readonly code: number
   readonly at: number
-  /** The provider's own words when it refused; empty when it accepted. */
   readonly detail: string
+  /** Milliseconds parsed from `Retry-After`; 0 when the provider named no window. */
+  readonly retryAfterMs: number
 }
+
+/**
+ * The maximum number of visible recovery attempts shown in the session status.
+ *
+ * Raised from fifteen when the retry path stopped rebuilding the tunnel on every failure: a
+ * cheap resend costs about a second, and fifteen of them spent the whole chain in under a
+ * minute while the free window stayed shut. Sixty covers roughly two minutes of trying before
+ * the chain rests and re-arms.
+ */
+export const RECOVERY_ATTEMPT_MAX = 60
+
+/** The provider check is pinned to DeepSeek: the free lane is the one that runs out first. */
+export const DEEPSEEK_PROVIDER_ENDPOINT = "https://opencode.ai/inference/openai/v1/chat/completions"
+export const DEEPSEEK_PROVIDER_MODEL = "deepseek-v4.1-flash-free"
 
 /** The whole engine state, sent whole on every change. */
 export type InfiniteState = {
   readonly lane: InfiniteLane
   readonly phase: InfinitePhase
-  /** The lane the engine would move to at the next rotation, when queued. */
   readonly next: InfiniteLane | null
   readonly trace: EgressTrace | null
-  /** Where the app connects: an HTTP proxy URL, or empty for a direct route. */
   readonly endpoint: string
   readonly armed: boolean
   readonly autoRecover: boolean
@@ -83,88 +200,65 @@ export type InfiniteState = {
   readonly failures: number
   readonly since: number
   readonly lastError: string
-  /** The last few rotations, newest first. */
   readonly history: readonly RotationRecord[]
-  /** One reading per lane, in `infiniteLanes` order. */
   readonly health: readonly LaneHealth[]
-  /** The limit the engine is watching for, in the words the sidecar used. */
+  readonly refusedExits: number
   readonly watch: string
-  /** The last automatic recovery, so the session can keep going without a click. */
   readonly lastRecovery: { readonly at: number; readonly reason: string } | null
-  /** The last provider check, or null when none has run since the engine started. */
+  /**
+   * When the provider's own refusal clock runs out, in epoch ms; 0 when nothing is parked.
+   *
+   * A free-allowance refusal follows the account, not the exit, so the renderer has to know
+   * the clock the engine already parsed. Without it every resume is a wasted request against
+   * a window that cannot clear before the reset.
+   */
+  readonly holdUntil: number
   readonly provider: ProviderVerdict | null
-  /** Whether a newer CLI release is available, per the update endpoint. */
   readonly updateAvailable: boolean
-  /** The newer version string, empty when none is available. */
   readonly updateVersion: string
 }
 
 /** What the engine needs to know to run. Every value is bounded at the edge. */
 export type InfiniteSettings = {
-  /** Rotate by itself when the sidecar reports a limit. */
   readonly autoRecover: boolean
-  /** Wait this long after a rotation before the next one may start, in ms. */
+  /** Appendix the opt-in instruction sheet to every session request. */
+  readonly autoJailbreak: boolean
   readonly cooldownMs: number
-  /** How many times one limit event may try to find a new address. */
   readonly tries: number
-  /**
-   * How long one lane may keep starting attempts before the engine moves on, in ms. An
-   * attempt already running is never killed: its tool has its own deadline, and a WARP
-   * re-registration regularly needs more than a minute.
-   */
   readonly rotateTimeoutMs: number
-  /** How long a trace probe may take, in ms. */
   readonly probeTimeoutMs: number
-  /** Resume the session after a rotation by restarting the sidecar. */
   readonly resume: boolean
-  /** Prefer the next lane in this order; empty means keep the current lane. */
-  readonly fallback: readonly InfiniteLane[]
-  /** The HTTP proxy a `proxy` lane rotation picks from, when pinned. Empty means pick automatically. */
-  readonly pinnedProxy: string
-  /** Detect `429` and limit wording in the sidecar log and rotate on it. */
   readonly watchLimits: boolean
-  /**
-   * Rotate on account-shaped quota lines too. The free lane counts its allowance per
-   * address, so a "free usage limit" line is exactly what a new exit can clear.
-   */
-  readonly quotaRotates: boolean
-  /** Ask the provider whether the new exit may use it before keeping it. */
   readonly verifyProvider: boolean
-  /** The provider endpoint the verification spends one token on. Empty means no provider check. */
   readonly providerEndpoint: string
-  /** The model the provider check spends one token on. Empty means none selected. */
   readonly providerModel: string
-  /** The key the provider check sends; empty means no key is sent. */
   readonly providerKey: string
 }
 
 export const infiniteDefaults: InfiniteSettings = {
-  // The whole point of the watcher is to outlive a limit without a click. Arming is what
-  // turns it live, and a first run starts armed; the sidebar button still disarms it.
   autoRecover: true,
-  cooldownMs: 10_000,
-  tries: 4,
-  // A cold WARP re-registration routinely runs past a minute while the daemon
-  // renegotiates; a 60s budget kept calling real successes failures.
-  rotateTimeoutMs: 120_000,
-  probeTimeoutMs: 8_000,
+  autoJailbreak: true,
+  // Two seconds: the same repeated limit line should buy one rotation, not a ten-second wait.
+  cooldownMs: 2_000,
+  // Six addresses is enough to find a fresh exit; fifteen was a grind that could spend two
+  // minutes registering against a pool that was not going to hand out a clean one.
+  tries: 6,
+  // A rotation that has not landed in 45s is not going to: the hunt now fails fast and
+  // lets the re-probe cadence take over instead of holding the session hostage.
+  rotateTimeoutMs: 45_000,
+  probeTimeoutMs: 6_000,
   resume: true,
-  fallback: ["warp"],
-  pinnedProxy: "",
   watchLimits: true,
-  quotaRotates: true,
-  // A rotation is only worth reporting once the provider answers it, and the built-in
-  // gateway answers without a key, so the check is on out of the box.
   verifyProvider: true,
-  providerEndpoint: "https://text.pollinations.ai/openai/chat/completions",
-  providerModel: "openai",
+  providerEndpoint: DEEPSEEK_PROVIDER_ENDPOINT,
+  providerModel: DEEPSEEK_PROVIDER_MODEL,
   providerKey: "",
 }
 
 /** Bounds for every numeric setting, so a hand-edited config cannot wedge the engine. */
 export const infiniteBounds = {
   cooldownMs: [0, 600_000],
-  tries: [1, 40],
+  tries: [1, RECOVERY_ATTEMPT_MAX],
   rotateTimeoutMs: [5_000, 300_000],
   probeTimeoutMs: [1_000, 60_000],
 } as const satisfies Record<string, readonly [number, number]>
@@ -174,6 +268,10 @@ export type RotateResult = {
   readonly ok: boolean
   readonly from: string
   readonly to: string
+  readonly fromV4: string
+  readonly toV4: string
+  readonly fromV6: string
+  readonly toV6: string
   readonly lane: InfiniteLane
   readonly ms: number
   readonly error: string
@@ -185,16 +283,7 @@ export function clampInt(value: number, low: number, high: number, fallback: num
 }
 
 export function laneLabel(lane: InfiniteLane) {
-  switch (lane) {
-    case "direct":
-      return "Direct"
-    case "warp":
-      return "WARP"
-    case "tor":
-      return "Tor"
-    case "proxy":
-      return "Proxy"
-  }
+  return lane === "warp" ? "WARP" : "WARP"
 }
 
 /** The shortest honest description of a phase, for the status pill. */

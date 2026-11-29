@@ -9,15 +9,15 @@
   --owl-font-body: var(--v2-font-family-sans);
   --owl-font-mono: var(--v2-font-family-code);
 
-  --owl-text-xs: 11px;
-  --owl-text-sm: 12px;
-  --owl-text-md: 13px;
-  --owl-text-lg: 15px;
+  --owl-text-xs: 12px;
+  --owl-text-sm: 13px;
+  --owl-text-md: 14px;
+  --owl-text-lg: 16px;
   --owl-text-xl: 19px;
   --owl-text-display: 28px;
 
-  --owl-leading-tight: 1.25;
-  --owl-leading-body: 1.55;
+  --owl-leading-tight: 1.3;
+  --owl-leading-body: 1.5;
 
   /* Space: a 4px grid, named by the step count so a layout reads like measurement. */
   --owl-s1: 4px;
@@ -31,8 +31,8 @@
   --owl-s12: 48px;
 
   /* Shape. The 14px panel and the 10px control are the two radii the whole app uses. */
-  --owl-radius-control: 10px;
-  --owl-radius-panel: 14px;
+  --owl-radius-control: 8px;
+  --owl-radius-panel: 16px;
   --owl-radius-row: 8px;
   --owl-radius-pill: 999px;
 

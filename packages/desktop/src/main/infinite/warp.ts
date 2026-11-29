@@ -19,11 +19,34 @@ import { join } from "node:path"
 import { run } from "./exec"
 import { probe } from "./trace"
 
-/** `registration new` renegotiates keys and reconnects; it is never a quick call. */
-const REGISTER_TIMEOUT_MS = 120_000
+/**
+ * `registration new` renegotiates keys and reconnects; it is never a quick call, but it is
+ * also not a two-minute one. At 120s a single stuck registration could outlast the whole
+ * rotation budget on its own, so the ceiling now sits inside a normal rotation window.
+ */
+const REGISTER_TIMEOUT_MS = 35_000
 /** Status and mode switches are local IPC to the daemon and answer immediately. */
 const CONTROL_TIMEOUT_MS = 20_000
-const CONNECT_TIMEOUT_MS = 60_000
+/**
+ * How long to wait for the tunnel to report connected after `connect` is issued.
+ *
+ * This used to be 60s, and `prepare` spent it *before* asking the daemon to connect at
+ * all: a freshly registered client is disconnected by definition, so every rotation
+ * burned the full minute waiting for a state nothing had requested yet. The wait now
+ * starts after the connect, and a healthy MASQUE handshake lands well inside this.
+ */
+const CONNECT_TIMEOUT_MS = 25_000
+/**
+ * A bounce handshake is a reconnect on an existing registration, not a fresh negotiation.
+ * When it has not settled in this long the tunnel is not coming back on its own, and the
+ * rotation falls through to a registration instead of holding the panel on "rotating".
+ */
+const BOUNCE_CONNECT_TIMEOUT_MS = 6_000
+
+/** Cloudflare sometimes answers registration new with this transient daemon/API fault. */
+export function isWarpApiFailure(text: string) {
+  return /failed to (?:communicate with|contact) the warp api/i.test(text)
+}
 
 const CANDIDATES = [
   "C:\\Program Files\\Cloudflare\\Cloudflare WARP\\warp-cli.exe",
@@ -127,7 +150,11 @@ export class Warp {
     // "Status update: Connected" on older daemons, "Status: Connected" on newer ones,
     // plain "Connected" on some builds — anything but the word "Disconnected" counts.
     const connected = /(?<!dis)connected/i.test(text)
-    return { found: true, connected, detail: text.split(/\r?\n/)[0] ?? "" }
+    // The reason lives on the third line — `Status update: Unable` / `Reason: Registration
+    // Missing due to: Does not exist in API`. Keeping only the first line hid the word
+    // "registration" from every caller that checks for it, so a daemon that could never
+    // connect was waited on for the full connect budget instead of being repaired.
+    return { found: true, connected, detail: text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join(" · ") }
   }
 
   /**
@@ -152,21 +179,53 @@ export class Warp {
     if (mode.code !== 0) return firstLine(mode.stderr) || `mode proxy exited ${mode.code}`
     if (portSet.code !== 0) return firstLine(portSet.stderr) || `proxy port exited ${portSet.code}`
 
-    const connected = await this.#waitConnected(CONNECT_TIMEOUT_MS)
-    if (connected) return ""
+    // One cheap status read decides whether a connect is needed at all. Waiting first was
+    // the old shape and it stalled every fresh registration for the whole connect budget.
+    const now = await this.status()
+    if (now.connected) return ""
+    // A daemon with no registration cannot connect, and waiting out the connect budget for
+    // it is a straight twenty-five seconds of "rotating". Answer at once; the caller repairs.
+    if (/registration/i.test(now.detail)) return "registration missing"
     await this.#cli(["connect"], CONNECT_TIMEOUT_MS)
     return (await this.#waitConnected(CONNECT_TIMEOUT_MS)) ? "" : "WARP did not report connected"
   }
 
+  /**
+   * Drop the tunnel and raise it again. The registration is untouched: no Cloudflare API
+   * call is made, so this works during a registration outage and costs about half a second.
+   *
+   * The status preflight is what keeps a broken daemon cheap. When the registration is gone
+   * ("Registration Missing due to: Does not exist in API") a `connect` can never succeed, and
+   * waiting out the connect budget for it is the thirty-second stall the panel used to show.
+   * The caller gets the reason in one local round-trip and repairs instead.
+   */
+  async bounce(): Promise<{ ok: boolean; error: string }> {
+    if (!(await this.find())) return { ok: false, error: "warp-cli not installed" }
+    const before = await this.status()
+    if (!before.connected && /registration/i.test(before.detail)) return { ok: false, error: "registration missing" }
+
+    await this.#cli(["disconnect"], CONTROL_TIMEOUT_MS)
+    const connected = await this.#cli(["connect"], CONNECT_TIMEOUT_MS)
+    if (connected.code !== 0) return { ok: false, error: firstLine(connected.stderr) || `connect exited ${connected.code}` }
+    if (!(await this.#waitConnected(BOUNCE_CONNECT_TIMEOUT_MS))) {
+      return { ok: false, error: "WARP did not report connected after a bounce" }
+    }
+    this.#rotations += 1
+    const prepared = await this.prepare(this.#port, false)
+    return prepared ? { ok: false, error: prepared } : { ok: true, error: "" }
+  }
+
   async #waitConnected(timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs
-    let delay = 150
+    let delay = 100
 
     while (Date.now() < deadline) {
       const status = await this.status()
       if (status.connected) return true
       await sleep(delay)
-      delay = Math.min(1_000, Math.round(delay * 1.5))
+      // A MASQUE handshake settles in a couple of seconds; polling every 100ms early and
+      // capping at 400ms finds that edge roughly twice as fast as the old 1s ceiling.
+      delay = Math.min(400, Math.round(delay * 1.4))
     }
     return false
   }
@@ -179,8 +238,12 @@ export class Warp {
    * `new` failing because an old registration is "still around", is retried once after
    * a delete, because the daemon's own GC is not synchronous.
    */
-  async rotate(passes = 1): Promise<{ ok: boolean; error: string }> {
+  async rotate(passes = 1, kind: "bounce" | "register" = "register"): Promise<{ ok: boolean; error: string }> {
     if (!(await this.find())) return { ok: false, error: "warp-cli not installed" }
+
+    // A bounce never touches the WARP API, so Cloudflare's registration fault cannot strand
+    // the tunnel, and it moves the exit in well under a second. It is the whole rotation.
+    if (kind === "bounce") return this.bounce()
 
     // A patch can spend more than one registration. The second pass exists because the
     // daemon sometimes hands back a neighbouring address right after releasing one, so the
@@ -211,6 +274,49 @@ export class Warp {
    * because an old registration is "still around", is retried once after a delete, because
    * the daemon's own GC is not synchronous.
    */
+  /**
+   * Retry Cloudflare's registration fault before giving up on this pass.
+   *
+   * The fault is on Cloudflare's side and clears on its own schedule: two retries inside a
+   * second or two were not enough, and each give-up left the daemon with no registration at
+   * all, which is the state that parked the app on a dead exit. Four attempts with a growing
+   * pause ride out a short outage; the whole ladder is still bounded by the rotation budget.
+   */
+  async #registerNew() {
+    let registered = await this.#cli(["registration", "new"], REGISTER_TIMEOUT_MS)
+    for (
+      let retry = 1;
+      retry <= 3 && registered.code !== 0 && isWarpApiFailure(registered.stdout + "\n" + registered.stderr);
+      retry += 1
+    ) {
+      await sleep(1_500)
+      registered = await this.#cli(["registration", "new"], REGISTER_TIMEOUT_MS)
+    }
+    return registered
+  }
+
+  /**
+   * Bring a broken daemon back: drop whatever registration survived, register once more and
+   * re-arm the proxy.
+   *
+   * `status` answering "Registration Missing due to: Does not exist in API" means the local
+   * daemon and Cloudflare disagree, and every request through the tunnel then fails at the
+   * socket. Re-registering is the only repair that does not need a service restart.
+   */
+  async repair(): Promise<string> {
+    if (!(await this.find())) return "warp-cli not installed"
+    await this.#cli(["disconnect"], CONTROL_TIMEOUT_MS)
+    await this.#cli(["registration", "delete"], CONTROL_TIMEOUT_MS)
+    const registered = await this.#registerNew()
+    if (registered.code !== 0) {
+      return registered.timedOut
+        ? `registration new timed out after ${Math.round(REGISTER_TIMEOUT_MS / 1000)}s`
+        : firstLine(registered.stderr) || `registration new exited ${registered.code}`
+    }
+    this.#rotations += 1
+    return this.prepare(this.#port, true)
+  }
+
   async #register(): Promise<string> {
     // The tunnel owns the exit address, not the registration: three registrations in a row
     // were served the same IP while the connection stayed up. Dropping the tunnel is the only
@@ -222,11 +328,11 @@ export class Warp {
       return firstLine(removed.stderr) || `registration delete exited ${removed.code}`
     }
 
-    let registered = await this.#cli(["registration", "new"], REGISTER_TIMEOUT_MS)
+    let registered = await this.#registerNew()
 
     if (registered.code !== 0 && /still around/i.test(registered.stderr)) {
       await this.#cli(["registration", "delete"], CONTROL_TIMEOUT_MS)
-      registered = await this.#cli(["registration", "new"], REGISTER_TIMEOUT_MS)
+      registered = await this.#registerNew()
     }
 
     if (registered.code !== 0) {
@@ -235,10 +341,8 @@ export class Warp {
         : firstLine(registered.stderr) || `registration new exited ${registered.code}`
     }
 
-    // Bring the tunnel back up on the new registration; the proxy is re-armed afterwards
-    // because re-registration clears proxy mode.
-    await this.#cli(["connect"], CONNECT_TIMEOUT_MS)
-
+    // prepare() brings the tunnel back and re-arms proxy mode. A second connect here
+    // only adds a daemon round-trip on the recovery hot path.
     return ""
   }
 

@@ -2,6 +2,58 @@
 
 Release notes for OpenCode V2, newest first.
 
+## v2.2.16 — 2026-11-29
+
+### Highlights
+
+- **Updates in the caption row.** A control sits immediately left of the window buttons and reads the feed on launch, then every four hours: quiet when current, the version when a release is waiting, a percentage while it downloads, `restart` when the bytes are on disk and hashed. The sheet behind it shows the notes, the installed version, the SHA-256 of the downloaded installer, and the one action that matches the state. Downloads never install on their own; a deferred install lands on quit.
+- **Release manifest.** `bun run release:manifest` writes `updates/update.json` from the packed installer: sha256, sha512, size, blockmap and the release notes in `updates/notes/<version>.md`. `updates/README.md` carries the publish steps and the schema.
+- **416 embedded skills.** The curated impeccable design set (29 modes, v4.12.0) joins the 387 sauron skills in the same catalog and the same `@` picker. Detection now strips the vendor namespace before matching, weights a single-name hit higher, and treats two design hints as project evidence, so "improve ui/ux" reaches `impeccable/layout` instead of a general frontend primer.
+- **The queue ledgers recent work.** The sidebar gained a scope select (all, sessions, drafts) and a Recent card that reopens the last four closed tabs without going through search.
+- **Rotation floor at 1.2 s.** With the traced exit already warm, a fresh /48 needs about half a second; the old four-second floor sat idle on a working lane. The cooldown stays at 500 ms, and the guard rejects any exit that is not global unicast IPv6.
+
+### Fixes
+
+- IPv6 validation is a parser, not a string prefix test: one `::`, no zone or dotted tail, and the guard rejects loopback, ULA, link-local, multicast, documentation, Teredo, 6to4 and NAT64 ranges before an address can become an exit.
+- The sidebar filter and the recent card render in the compact window too, and the queue list scrolls instead of pushing the cards off the edge.
+
+## v2.2.15 — 2026-11-28
+
+### Fixes
+
+- **Egress no longer parks in Fault around an account allowance.** The provider verdict now carries a scope. A refusal that names the exit (a bare 429, "too many requests") still burns that address; a refusal that names the client's allowance (`FreeUsageLimitError`, the Go/workspace caps, "the free allowance is not per-exit") holds the exit instead. Burning an address for an identity-scoped verdict was the loop: every fresh WARP exit was recorded as refused, no attempt could ever be clean, and the hunt ended in Fault with the pool spent and the same refusal still standing.
+- A rotation that finds nothing keeps the previous route and reports the reason on the watch line instead of red-lighting a tunnel that still works. Fault is reserved for a run with no route at all.
+- An identity-scoped refusal stops the hunt on the first answer instead of spending five more registrations for the same sentence.
+- The refused-exit ledger is versioned. Entries written under the old policy are discarded on load, so the first address of the next run is publishable again.
+- **The installer build gate no longer fails on a source-built engine.** The gate read the engine's service registry from `state/opencode/service.json`, but an engine built on a local channel registers itself as `service-main.json`. The probe stayed unauthenticated, timed out on `/api/info`, and `bun run build` refused to bundle the engine — which is why the Windows installer had never been produced. The gate now resolves the channel-suffixed registry and falls back to the password the engine prints.
+- `GET /api/skill` waits for plugin activation before answering. On a cold engine the request landed before the embedded-catalog plugin had registered, so the window's first skill picker came back empty until another route woke it.
+- **The packaged app no longer hangs on its splash.** A local CLI build takes its channel from the git branch, so `packages/cli/dist` on `main` is a `main` engine: it registers `service-main.json`, names its database `opencode-main.db`, and picks a channel port. The window only reads the desktop channel's registry (`service.json`), so it polled a stale entry, got a 401 from the old engine still listening on that port, read it as "still starting", and waited forever. The desktop build now refuses to bundle an engine whose channel does not match the build, and the shipped engine is built with `OPENCODE_CHANNEL=dev`.
+- A registration whose owner process is gone is cleared on discovery instead of being probed. Leftovers from a crashed, force-killed, or upgraded app kept pointing at a port a different engine had since bound, and its 401 held the window on the splash.
+
+### Highlights
+
+- **Embedded skills catalog**: 387 sauron skills ship inside the app as `skill://<id>` sources. The composer detects applicable skills from the prompt plus the project fingerprint (manifests, dependencies, languages) and ranks them at the top of the `@` picker. Detection is a fixed scoring function over the catalog, so the model can never name a skill that does not exist. `POST /api/skill/detect` serves it; `GET /api/skill` lists what is registered.
+
+### Builds
+
+- Windows installer: `bun run --cwd packages/desktop pack` produces the unpacked app, and a second pass with `OPENCODE_DESKTOP_APP` pointing at it produces `Vipercode-Setup-2.2.15.exe`, its blockmap, `latest.yml` and a populated `SHA256SUMS.txt`.
+
+## v2.2.11 — 2026-11-28
+
+### Fixes
+
+- One usage-limit status surface: the header banner is gone, and the bottom composer tray now owns DeepSeek recovery status with attempt count and elapsed time.
+- DeepSeek free-limit recovery now spoofs the anonymous client on every WARP rotation: client id, session id, thread id, request id, and user-agent move with the exit.
+- Auto-continue still caps at fifteen attempts and keeps limit dialogs and duplicate timeline rows suppressed while the recovery tray is live.
+
+## v2.2.10 — 2026-11-28
+
+### Fixes
+
+- WARP-only egress restored: the route panel reads live state, retries the first desktop-service read, and shows an explicit connection state while the service boots.
+- Cleaner route UI: one status surface, aligned readouts, no blank placeholder grid, no dead lane controls, larger form inputs.
+- Recovery status: the single session banner carries n/15; limit dialogs and duplicate timeline rows stay suppressed while recovery is active.
+
 ## v2.2.7 — 2026-11-09
 
 ### Fixes

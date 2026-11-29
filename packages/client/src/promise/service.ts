@@ -124,6 +124,13 @@ async function read(file?: string) {
 async function registered(file?: string, timeout?: number) {
   const info = await read(file)
   if (info === undefined) return { info: undefined, service: undefined, timedOut: false }
+  // A registration outlives the process that wrote it: a crashed, force-killed, or upgraded app
+  // leaves one behind. Probing its port can reach a different engine, whose 401 reads as "still
+  // starting" and holds the window on its splash forever, so a dead owner is cleared here.
+  if (stopped(info.pid)) {
+    await rm(file ?? fallback(), { force: true }).catch(() => undefined)
+    return { info: undefined, service: undefined, timedOut: false }
+  }
   return { info, ...(await probeResult(info, timeout)) }
 }
 

@@ -15,10 +15,13 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { app } from "electron"
 import {
+  DEEPSEEK_PROVIDER_MODEL,
+  RECOVERY_ATTEMPT_MAX,
   clampInt,
   infiniteBounds,
   infiniteDefaults,
   infiniteLanes,
+  isIpv6Address,
   type InfiniteLane,
   type InfiniteSettings,
   type InfiniteState,
@@ -26,13 +29,22 @@ import {
   type ProviderVerdict,
   type RotateResult,
   type RotationRecord,
+  traceAddresses,
 } from "../../shared/infinite"
-import { ProxyPool } from "./proxies"
+import {
+  applyAutoJb,
+  freshExit,
+  gateVerdict,
+  ipv6Prefix,
+  patchPasses,
+  patchStrategy,
+  resolveHunt,
+  type AutoJbTarget,
+} from "./policy"
 import { providerProbe, type ProviderConfig } from "./provider"
-import { freshExit, gateVerdict, patchPasses, patchStrategy, resolveHunt } from "./policy"
+
 import { cycleIdentity } from "./identity"
-import { probe, type Trace } from "./trace"
-import { Tor } from "./tor"
+import { guardIpv6Trace, probe, type Trace } from "./trace"
 import { sleep, Warp } from "./warp"
 
 /** `warp-cli proxy port` is configurable; the port is fixed so a saved endpoint survives a restart. */
@@ -40,21 +52,62 @@ const WARP_PROXY_PORT = 40000
 /** Written by every successful rotation; the panel and the compare both read it. */
 const HISTORY_LIMIT = 40
 /** How many past exits to refuse when looking for a new one. */
-const RECENT_EXITS = 8
+const RECENT_EXITS = 3
+/** Addresses remembered per session, so a limit rotation never reuses one. */
+const SESSION_EXIT_LIMIT = 128
+/**
+ * Floor between two rotations.
+ *
+ * Long enough that the previous tunnel is really gone before the next registration, short
+ * enough that a limit line is answered in the same breath. A rotate that arrives during one
+ * already running joins it, so this wait is paid once per rotation, not per caller.
+ */
+const ROTATE_COOLDOWN_MS = 500
+/**
+ * The shortest a rotation is allowed to take, in ms.
+ *
+ * A bounce lands in about 500-600ms. The original four-second floor was there to keep the
+ * recovery timestamp behind the failed turn, but the renderer already waits a five-second
+ * grace before resuming, so the floor only ever added dead time to every rotation. A short
+ * floor still absorbs a same-millisecond resume without holding the panel in "rotating"
+ * after the tunnel is up.
+ */
+const ROTATE_FLOOR_MS = 1_200
 /** Refused addresses outlive a relaunch; the ledger is capped so it cannot grow without end. */
 const BURNED_LIMIT = 64
-/** A reconnect that has not answered by now is left running; the next request still lands. */
-const RESUME_TIMEOUT_MS = 20_000
+/** Refused networks cost more than addresses, so fewer of them are remembered. */
+const BURNED_PREFIX_LIMIT = 24
+/**
+ * The burn policy the saved ledger was written under.
+ *
+ * Version 1 burned an address for an account-scoped refusal, so a run on that policy filled
+ * the ledger with exits the provider never refused. A ledger from an older policy is not
+ * evidence about an address and is discarded on load.
+ */
+const BURN_POLICY = 2
+/**
+ * A reconnect that has not answered by now is left running; the next request still lands.
+ *
+ * This is on the rotation hot path, so it is a ceiling on how long a good rotation can be
+ * held open by a slow sidecar, not a target. The restart keeps going in the background.
+ */
+const RESUME_TIMEOUT_MS = 10_000
 
 /** One limit event may spend this many identity cycles before the engine parks until the next one. */
-const CYCLES_PER_EVENT = 6
+const CYCLES_PER_EVENT = RECOVERY_ATTEMPT_MAX
 /** When every cycle came back limited, the engine re-probes on this cadence until one clears. */
 const REPROBE_INTERVAL_MS = 60_000
 /** Re-probes stop after this many; the daily reset arrives well inside the window. */
 const REPROBE_MAX = 480
 
+/** The free-lane probe judges the exit; a wait is read in hours and minutes. */
+export function isDeepSeekProvider(endpoint: string, model: string) {
+  return /deepseek/i.test(model) || /deepseek|opencode\.ai\/inference/i.test(endpoint)
+}
+
 /** Limit wording that describes the network rather than the account. */
 const LIMIT_PATTERNS: readonly RegExp[] = [
+  /provider\.rate-limit/i,
   /rate[ _-]?limit(?:ed)?/i,
   /too many requests/i,
   /limit reached/i,
@@ -80,13 +133,16 @@ const NOISE_PATTERNS: readonly RegExp[] = [
 /**
  * Wording that names an allowance rather than a network block.
  *
- * The free lane counts its allowance per address, so a "free usage limit" line is one a
- * new exit can clear — that is why `quotaRotates` exists and defaults on. A paid workspace
- * cap is still account-scoped and rotates nothing; turning the switch off restores the old
- * record-only behaviour for it.
+ * The gateway's allowance wording is account/identity shaped ("the free allowance is not
+ * per-exit"), so a quota line arms recovery — identity cycle plus rotation — rather than a
+ * burn. A plain network limit is the one a new exit can clear. `policy.ts` holds the split;
+ * this list only decides that a line is worth recovering from.
  */
 const QUOTA_PATTERNS: readonly RegExp[] = [
+  /provider\.(?:free|go|chatgpt|budget|model-budget)-limit/i,
   /free usage limit/i,
+  /free allowance is not per[- ]?exit/i,
+  /account[- ]?scoped/i,
   /freeusagelimiterror/i,
   /today's free messages/i,
   /quota (?:exceeded|exhausted|reached)/i,
@@ -98,6 +154,8 @@ const QUOTA_PATTERNS: readonly RegExp[] = [
 export type EngineHooks = {
   /** Restart the sidecar so the new endpoint is picked up and the session resumes. */
   readonly restartSidecar?: () => Promise<void>
+  /** The sheet and the config that names it, resolved once at boot. */
+  readonly autoJb?: AutoJbTarget | null
 }
 
 /**
@@ -109,17 +167,21 @@ export type EngineHooks = {
  */
 type Attempt =
   | { readonly kind: "clean"; readonly endpoint: string; readonly trace: Trace }
-  | { readonly kind: "held"; readonly endpoint: string; readonly trace: Trace }
-  | { readonly kind: "failed"; readonly error: string; readonly limited: boolean; readonly blocked?: boolean }
+  | {
+      readonly kind: "held"
+      readonly endpoint: string
+      readonly trace: Trace
+      /** An identity-scoped refusal: another address cannot change the answer, so stop hunting. */
+      readonly identity?: boolean
+    }
+  | { readonly kind: "failed"; readonly error: string; readonly limited: boolean }
 
 export class InfiniteEngine extends EventEmitter {
   readonly warp = new Warp()
-  readonly tor = new Tor()
-  readonly proxies = new ProxyPool()
 
   #settings: InfiniteSettings = infiniteDefaults
   #hooks: EngineHooks = {}
-  #lane: InfiniteLane = "direct"
+  #lane: InfiniteLane = "warp"
   #phase: InfiniteState["phase"] = "idle"
   #next: InfiniteLane | null = null
   #trace: Trace | null = null
@@ -140,17 +202,40 @@ export class InfiniteEngine extends EventEmitter {
   }))
   #watch = ""
   #watchAt = 0
-  /** Limit lines that arrived right after a recovery: a provider that refuses them all. */
-  #refused = 0
   /** The last automatic recovery, so the renderer can keep the session going without a click. */
   #lastRecovery: { at: number; reason: string } | null = null
   /** The last provider check, so the panel can show what a rotation actually bought. */
   #provider: ProviderVerdict | null = null
+  /**
+   * When the currently known account refusal expires.
+   *
+   * The refusal follows the account and names its own reset. Once a rotation has heard that
+   * reset, spending a second registration on the next rotation buys nothing: the same
+   * sentence comes back with the same clock. Remembering it turns a 7s rotate into a 1.5s
+   * one for every rotate inside the same window, and the value is forgotten the moment a
+   * different clock appears.
+   */
+  #holdUntil = 0
   /** The addresses of the last few successful exits, newest first. */
   #exits: string[] = []
+  /**
+   * Every exit address a session has already answered through.
+   *
+   * A limit rotation exists to hand the session an address it has not tried. Two rotations
+   * can land the same /48 or the same suffix family, and the resume then arrives on an
+   * address that just refused it — the session spends a request to learn nothing. The map is
+   * keyed by session and persists, so a relaunch does not reset the session's history.
+   */
+  #sessionExits = new Map<string, string[]>()
+  /** The session the rotation in flight belongs to; empty for a manual rotate. */
+  #session = ""
   /** Addresses the provider refused. Never published again, across relaunches. */
   #burned = new Set<string>()
+  /** Networks a refused exit belonged to. A new registration inside one is not fresh. */
+  #burnedPrefixes = new Set<string>()
   #rotating: Promise<RotateResult> | null = null
+  /** When the last rotation started, so the cooldown floor is measured from a real rotation. */
+  #rotateAt = 0
   #recentHits = new Map<string, number>()
   /** Identity cycles spent on the current limit event; the next event resets it. */
   #cycles = 0
@@ -173,7 +258,9 @@ export class InfiniteEngine extends EventEmitter {
   }
 
   configure(hooks: EngineHooks) {
-    this.#hooks = hooks
+    // Merged: the IPC face adds the sidecar restart after boot has named the sheet.
+    this.#hooks = { ...this.#hooks, ...hooks }
+    applyAutoJb(this.#hooks.autoJb ?? null, this.#settings.autoJailbreak)
   }
 
   // ---------------------------------------------------------------- persistence
@@ -186,52 +273,72 @@ export class InfiniteEngine extends EventEmitter {
     try {
       const raw = JSON.parse(readFileSync(this.#file(), "utf8")) as Record<string, unknown>
       const stored = (raw.settings ?? {}) as Record<string, unknown>
-      // A save written before this feature has no `quotaRotates`. That install kept
-      // recovery behind a manual Arm, and the limit Vipercode is chasing is the one it kept
-      // missing — so the upgrade arms it once, and the sidebar can disarm it again.
-      const legacy = typeof stored !== "object" || !("quotaRotates" in stored)
-
       this.#settings = sanitizeSettings(stored)
-      if (legacy) this.#settings = { ...this.#settings, autoRecover: true }
-      this.#lane = infiniteLanes.includes(raw.lane as InfiniteLane) ? (raw.lane as InfiniteLane) : "direct"
-      this.#armed = legacy ? true : raw.armed === true
+      this.#lane = "warp"
+      // A first run starts armed. The sidebar is the only thing that disarms recovery.
+      this.#armed = raw.armed !== false
       this.#rotations = typeof raw.rotations === "number" ? raw.rotations : 0
       this.#recoveries = typeof raw.recoveries === "number" ? raw.recoveries : 0
       this.#failures = typeof raw.failures === "number" ? raw.failures : 0
-      this.#exits = Array.isArray(raw.exits) ? raw.exits.filter((value): value is string => typeof value === "string") : []
+      this.#exits = Array.isArray(raw.exits)
+        ? raw.exits.filter((value): value is string => typeof value === "string" && isIpv6Address(value))
+        : []
       // A refusal outlives the process: an address the provider already turned down must not
-      // be handed back just because the app restarted.
-      this.#burned = new Set(
-        Array.isArray(raw.burned)
-          ? raw.burned.filter((value): value is string => typeof value === "string").slice(0, BURNED_LIMIT)
-          : [],
-      )
+      // be handed back just because the app restarted. Only refusals this policy recorded are
+      // read back; an older ledger burned exits for an identity-scoped verdict and would keep
+      // the first fresh address of the run from ever being published.
+      this.#burned =
+        raw.burnedPolicy === BURN_POLICY
+          ? new Set(
+              Array.isArray(raw.burned)
+                ? raw.burned
+                    .filter((value): value is string => typeof value === "string" && isIpv6Address(value))
+                    .slice(0, BURNED_LIMIT)
+                : [],
+            )
+          : new Set()
       // Older saves predate the provider check; a record without a verdict reads as
       // unverified rather than failing the state schema the window decodes against.
-      this.#history = Array.isArray(raw.history)
-        ? (raw.history as RotationRecord[])
-            .slice(0, HISTORY_LIMIT)
-            .map((record) => ({ ...record, verified: record.verified === true }))
-        : []
+      this.#history = sanitizeHistory(raw.history)
       // The endpoint is restored and applied, so a relaunch keeps using the lane it was on
-      // without paying for a fresh registration or a Tor bootstrap.
+      // without paying for a fresh WARP registration.
       if (typeof raw.endpoint === "string" && raw.endpoint) {
         this.#endpoint = raw.endpoint
         applyEndpoint(raw.endpoint)
       }
       // A recovery record survives a restart: the renderer only needs the timestamp to be
       // newer than the failure it is waiting on, and that ordering holds across a relaunch.
+      this.#burnedPrefixes =
+        raw.burnedPolicy === BURN_POLICY
+          ? new Set(
+              Array.isArray(raw.burnedPrefixes)
+                ? raw.burnedPrefixes
+                    .filter((value): value is string => typeof value === "string" && /^[0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}$/i.test(value))
+                    .slice(0, BURNED_PREFIX_LIMIT)
+                : [],
+            )
+          : new Set()
+      const sessions = raw.sessionExits as Record<string, unknown> | undefined
+      if (sessions && typeof sessions === "object") {
+        for (const [session, list] of Object.entries(sessions)) {
+          if (!Array.isArray(list)) continue
+          const clean = list.filter((value): value is string => typeof value === "string")
+          if (clean.length) this.#sessionExits.set(session, clean.slice(0, SESSION_EXIT_LIMIT))
+        }
+      }
       const recovery = raw.lastRecovery as { at?: unknown; reason?: unknown } | undefined
       if (
         recovery &&
         typeof recovery.at === "number" &&
         typeof recovery.reason === "string" &&
-        recovery.at > Date.now() - 60_000
+        recovery.at > Date.now() - 15 * 60_000
       )
         this.#lastRecovery = { at: recovery.at, reason: recovery.reason.slice(0, 240) }
     } catch {
       // No saved state is the normal first run, not a failure.
     }
+    // The saved switch is written into the config before the first request leaves.
+    applyAutoJb(this.#hooks.autoJb ?? null, this.#settings.autoJailbreak)
     this.#emit()
   }
 
@@ -246,7 +353,10 @@ export class InfiniteEngine extends EventEmitter {
         recoveries: this.#recoveries,
         failures: this.#failures,
         exits: this.#exits,
+        sessionExits: Object.fromEntries(this.#sessionExits),
         burned: [...this.#burned],
+        burnedPrefixes: [...this.#burnedPrefixes],
+        burnedPolicy: BURN_POLICY,
         history: this.#history,
         lastRecovery: this.#lastRecovery,
       },
@@ -279,8 +389,10 @@ export class InfiniteEngine extends EventEmitter {
       lastError: this.#lastError,
       history: this.#history.slice(0, HISTORY_LIMIT),
       health: this.#health,
+      refusedExits: this.#burned.size,
       watch: this.#watch,
       lastRecovery: this.#lastRecovery,
+      holdUntil: this.#holdUntil,
       provider: this.#provider,
       // Vipercode ships pinned engines only: no release feed is consulted, so these stay dark.
       updateAvailable: false,
@@ -297,8 +409,11 @@ export class InfiniteEngine extends EventEmitter {
   setSettings(input: InfiniteSettings): InfiniteSettings {
     this.#settings = sanitizeSettings(input)
     if (!this.#settings.autoRecover) this.#armed = false
+    applyAutoJb(this.#hooks.autoJb ?? null, this.#settings.autoJailbreak)
     this.#save()
     this.#emit()
+    // No restart: the sheet is a configured instruction source, and the engine watches its
+    // config, so a flip lands on the next request instead of waiting for a new process.
     return this.#settings
   }
 
@@ -312,9 +427,9 @@ export class InfiniteEngine extends EventEmitter {
     this.#emit()
   }
 
-  // ---------------------------------------------------------------- lanes
+  // ---------------------------------------------------------------- WARP
 
-  /** Point the app at a lane and prove it answers. No rotation, just activation. */
+  /** Register WARP and prove it answers. No rotation, just activation. */
   async activate(lane: InfiniteLane): Promise<InfiniteState> {
     this.#lane = lane
     this.#phase = "probing"
@@ -336,6 +451,23 @@ export class InfiniteEngine extends EventEmitter {
     const outcome = await probe(prepared.endpoint, this.#settings.probeTimeoutMs)
 
     if (!outcome.ok) {
+      // A daemon whose registration vanished from Cloudflare's side answers `status` but
+      // carries nothing, and every request then fails at the socket. Re-register once here
+      // rather than leaving activation in Fault with a dead tunnel under it.
+      const repaired = await this.#repairTunnel()
+      if (repaired) {
+        this.#endpoint = repaired.endpoint
+        applyEndpoint(this.#endpoint)
+        this.#trace = repaired.trace
+        this.#since = Date.now()
+        this.#phase = this.#armed ? "armed" : "ready"
+        this.#recordHealth(lane, true, this.#settings.probeTimeoutMs)
+        this.#rememberTrace(repaired.trace)
+        this.#noteWatch("tunnel repaired · exit " + repaired.trace.ipv6 + " · " + (repaired.trace.colo || "WARP"))
+        this.#save()
+        this.#emit()
+        return this.snapshot()
+      }
       this.#failures += 1
       this.#lastError = outcome.error
       this.#phase = "error"
@@ -351,40 +483,28 @@ export class InfiniteEngine extends EventEmitter {
     this.#since = Date.now()
     this.#phase = this.#armed ? "armed" : "ready"
     this.#recordHealth(lane, true, outcome.latencyMs)
-    this.#rememberExit(outcome.trace.ip)
+    this.#rememberTrace(outcome.trace)
     this.#save()
     this.#emit()
     return this.snapshot()
   }
 
-  /** Start every lane-specific process a lane needs, and return its endpoint. */
+  /** Start the WARP process and return its local HTTP proxy endpoint. */
   async #prepare(lane: InfiniteLane): Promise<{ endpoint: string; error: string }> {
-    switch (lane) {
-      case "direct":
-        return { endpoint: "", error: "" }
-
-      case "warp": {
-        const error = await this.warp.prepare(WARP_PROXY_PORT)
-        return { endpoint: error ? "" : this.warp.endpoint, error }
+    if (lane !== "warp") return { endpoint: "", error: "WARP is the only available egress lane" }
+    try {
+      const error = await this.warp.prepare(WARP_PROXY_PORT)
+      if (!error) return { endpoint: this.warp.endpoint, error: "" }
+      // A missing registration is a repair, not a failure to report: rebuilding it is the
+      // only thing that turns the proxy back into a route, and it costs one round-trip.
+      if (/registration missing/i.test(error)) {
+        const repaired = await this.warp.repair()
+        if (!repaired) return { endpoint: this.warp.endpoint, error: "" }
+        return { endpoint: "", error: repaired }
       }
-
-      case "tor": {
-        const error = await this.tor.start()
-        return { endpoint: error ? "" : this.tor.endpoint, error }
-      }
-
-      case "proxy": {
-        const settings = this.#settings
-        if (settings.pinnedProxy) {
-          const outcome = await probe(settings.pinnedProxy, settings.probeTimeoutMs)
-          return outcome.ok ? { endpoint: settings.pinnedProxy, error: "" } : { endpoint: "", error: outcome.error }
-        }
-        const refreshed = await this.proxies.refresh()
-        if (refreshed) return { endpoint: "", error: refreshed }
-        const found = await this.proxies.findWorking(Math.min(8, settings.tries * 2), settings.probeTimeoutMs)
-        if (!found.entry) return { endpoint: "", error: "no working free proxy" }
-        return { endpoint: found.entry.url, error: "" }
-      }
+      return { endpoint: "", error }
+    } catch (error) {
+      return { endpoint: "", error: message(error) }
     }
   }
 
@@ -394,146 +514,196 @@ export class InfiniteEngine extends EventEmitter {
    * Rotate to a different exit address and verify it. Concurrent calls share one
    * rotation — two limit lines in the same second must not spend two registrations.
    */
-  rotate(lane?: InfiniteLane): Promise<RotateResult> {
+  rotate(lane?: InfiniteLane, recovery = false, sessionID = ""): Promise<RotateResult> {
     if (this.#rotating) return this.#rotating
-    this.#rotating = this.#rotate(lane).finally(() => {
-      this.#rotating = null
-    })
+    this.#rotating = this.#rotate(lane, recovery, sessionID)
+      .catch<RotateResult>((error) => ({
+        ok: false,
+        from: this.#trace?.ip ?? "",
+        to: this.#trace?.ip ?? "",
+        fromV4: this.#trace?.ipv4 ?? "",
+        toV4: this.#trace?.ipv4 ?? "",
+        fromV6: this.#trace?.ipv6 ?? "",
+        toV6: this.#trace?.ipv6 ?? "",
+        lane: "warp",
+        ms: 0,
+        error: message(error),
+      }))
+      .finally(() => {
+        this.#rotating = null
+        // The session scope belongs to the rotation, not to later repairs.
+        this.#session = ""
+      })
     return this.#rotating
   }
 
   /**
-   * Hunt for a publishable exit.
+   * Hunt for a publishable WARP exit.
    *
-   * The order is the target lane's own patch ladder, to exhaustion, and only then the
-   * configured fallbacks. A rotation is a new registration on the lane the app is already
-   * using, not a lane hop: hopping lanes for a refused address is how the app ended up on
-   * a scraped proxy that was worse than the route it left.
-   *
-   * Nothing refused is ever published. A limited address is burned and the hunt moves to
-   * the next attempt; an address the provider check could not judge is held and used only
-   * when the whole budget is spent. When nothing survives, the previous route goes back on
-   * the app rather than leaving it pointed at a tunnel that does not work.
+   * WARP is the only route. A refused address is burned and the next registration is
+   * spent immediately; a registration that returns an unjudged address is held and used
+   * only if nothing clean turns up. The old endpoint is restored when nothing survives.
    */
-  async #rotate(lane?: InfiniteLane): Promise<RotateResult> {
-    const target = lane ?? this.#lane
-    const started = Date.now()
-    const from = this.#trace?.ip ?? ""
+  async #rotate(lane?: InfiniteLane, recovery = false, sessionID = ""): Promise<RotateResult> {
+    const target: InfiniteLane = "warp"
+    this.#session = sessionID
+    // The address the session just failed on belongs to its history too, even when a manual
+    // rotate put it there: the next rotation must not hand it back.
+    if (sessionID && this.#trace?.ipv6) this.#rememberSessionExit(this.#trace.ipv6)
+    // Half a second between rotations, then straight onto the next registration. Measured from
+    // the previous rotation's own start, so waiting happens here and nowhere else.
+    const cooldown = this.#rotateAt + ROTATE_COOLDOWN_MS - Date.now()
+    if (cooldown > 0) await sleep(cooldown)
+    this.#rotateAt = Date.now()
+    const started = this.#rotateAt
+    const fromTrace = this.#trace
+    const from = fromTrace?.ip ?? ""
+    const fromV4 = fromTrace?.ipv4 ?? ""
+    const fromV6 = fromTrace?.ipv6 ?? ""
     const endpointBefore = this.#endpoint
     const traceBefore = this.#trace
-    const laneBefore = this.#lane
+    this.#lane = target
     this.#phase = "rotating"
     this.#next = null
     this.#lastError = ""
     this.#provider = null
     this.#emit()
 
-    if (target === "direct") {
-      const result: RotateResult = {
-        ok: false,
-        from,
-        to: from,
-        lane: target,
-        ms: Date.now() - started,
-        error: "the direct lane has no exit to rotate; pick WARP, Tor, or a proxy",
-      }
-      this.#failures += 1
-      this.#lastError = result.error
-      this.#phase = "error"
-      this.#emit()
-      return result
-    }
-
-    // A lane change before rotating, so the endpoint the app is handed matches the lane.
-    if (target !== this.#lane) {
-      this.#lane = target
-      this.#endpoint = ""
-    }
-
-    // The target lane first, then the configured fallbacks. `direct` is never rotated
-    // into: the machine's own address is the one the limit arrived on.
-    const rest = this.#settings.fallback.filter((entry) => entry !== target && entry !== "direct")
-    const order: InfiniteLane[] = [target, ...new Set(rest)]
     const attempts = Math.max(1, this.#settings.tries)
-
     let lastError = ""
-    let lastLane: InfiniteLane = target
-    let clean: { lane: InfiniteLane; endpoint: string; trace: Trace } | null = null
-    let held: { lane: InfiniteLane; endpoint: string; trace: Trace } | null = null
-    let blocked = ""
+    let clean: { endpoint: string; trace: Trace } | null = null
+    let held: { endpoint: string; trace: Trace } | null = null
 
-    hunt: for (const [index, current] of order.entries()) {
-      lastLane = current
-      // The budget is per lane and per attempt start. Every tool call inside an attempt has
-      // its own deadline (`warp-cli` gives `registration new` two minutes), so the engine
-      // must not kill one mid-flight — it only refuses to start another once the budget is
-      // spent, then moves to the next lane. This is what keeps a 66-second WARP
-      // re-registration from being called a failure by a 60-second setting.
-      const deadline = Date.now() + this.#settings.rotateTimeoutMs
-
-      for (let attempt = 1; attempt <= attempts; attempt += 1) {
-        this.#next = index + 1 < order.length ? order[index + 1]! : null
-
-        if (attempt > 1 && Date.now() > deadline) {
-          lastError = `${current}: no clean exit inside ${Math.round(this.#settings.rotateTimeoutMs / 1_000)}s`
-          break
-        }
-
-        const step = await this.#huntOnce(current, from, attempt).catch<Attempt>((error) => ({
-          kind: "failed",
-          error: message(error),
-          limited: false,
-        }))
-
-        if (step.kind === "failed") {
-          lastError = step.error
-          if (step.blocked) {
-            blocked = step.error
-            break hunt
-          }
-          // A refused address is not a failure of the lane: the next registration on the
-          // same lane is exactly what clears it, so the hunt continues without a pause.
-          if (!step.limited) await sleep(750)
-          continue
-        }
-
-        if (step.kind === "held") {
-          held = { lane: current, endpoint: step.endpoint, trace: step.trace }
-          continue
-        }
-
-        clean = { lane: current, endpoint: step.endpoint, trace: step.trace }
-        break hunt
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      const deadline = started + this.#settings.rotateTimeoutMs
+      if (attempt > 1 && Date.now() > deadline) {
+        lastError = target + ": no clean exit inside " + Math.round(this.#settings.rotateTimeoutMs / 1_000) + "s"
+        break
       }
+
+      const step = await this.#huntOnce(fromTrace, attempt).catch<Attempt>((error) => ({
+        kind: "failed",
+        error: message(error),
+        limited: false,
+      }))
+
+      if (step.kind === "failed") {
+        lastError = step.error
+        // A bounce refuses fast when the daemon has no registration. Rebuilding it here keeps
+        // the next bounce cheap; without this the loop would spend its remaining attempts on a
+        // tunnel that cannot come up.
+        if (/registration missing/i.test(step.error)) await this.#repairTunnel()
+        // A limited exit is already burned, so the next registration is spent at once. Only
+        // an unclassified failure gets a breath, and a short one: the old 750ms pause was
+        // paid on every miss and added up across a fifteen-attempt hunt.
+        if (!step.limited) await sleep(250)
+        continue
+      }
+
+      if (step.kind === "held") {
+        held = { endpoint: step.endpoint, trace: step.trace }
+        // An account allowance follows the client, not the address, so one held exit is
+        // kept as the fallback and the hunt ends there. A second registration would buy the
+        // same sentence and spend an address Cloudflare rate-limits when it is asked too
+        // often, which is what turned a rotation into a thirty-second stall.
+        const verdict = this.#provider as ProviderVerdict | null
+        const until = verdict && verdict.retryAfterMs > 0 ? verdict.at + verdict.retryAfterMs : 0
+        if (until > 0) this.#holdUntil = until
+        if (step.identity) break
+        continue
+      }
+
+      clean = { endpoint: step.endpoint, trace: step.trace }
+      break
     }
 
     const resolution = resolveHunt({ clean, held })
 
     if (resolution.kind === "none") {
       this.#failures += 1
-      this.#lastError = blocked || lastError || "rotation did not produce a publishable address"
-      this.#phase = "error"
-      // A failed hunt must not leave the app on a half-registered tunnel: put back the
-      // lane, the endpoint and the trace it had, together.
-      this.#lane = laneBefore
+      this.#lastError = lastError || "rotation did not produce a publishable WARP address"
+
+      // A hunt that dies on Cloudflare's registration API leaves the daemon with no
+      // registration while the app still points at a proxy with no tunnel: every request
+      // then fails at the socket (ECONNREFUSED), which is what the session reported. Repair
+      // the tunnel before calling the run parked, and publish the exit it comes back with.
+      const repaired = await this.#repairTunnel()
+      if (repaired) {
+        this.#lane = target
+        this.#trace = repaired.trace
+        this.#endpoint = repaired.endpoint
+        applyEndpoint(repaired.endpoint)
+        this.#rememberTrace(repaired.trace)
+        this.#phase = this.#armed ? "armed" : "ready"
+        this.#recordHealth(target, true, Date.now() - started)
+        this.#noteWatch("tunnel repaired · exit " + repaired.trace.ipv6 + " · " + (repaired.trace.colo || "WARP"))
+        this.#lastError = ""
+        this.#pushHistory({
+          at: Date.now(),
+          lane: target,
+          from,
+          to: repaired.trace.ip,
+          fromV4,
+          toV4: repaired.trace.ipv4,
+          fromV6,
+          toV6: repaired.trace.ipv6,
+          ms: Date.now() - started,
+          ok: true,
+          verified: false,
+          error: "",
+        })
+        this.#save()
+        this.#emit()
+        return {
+          ok: true,
+          from,
+          to: repaired.trace.ip,
+          fromV4,
+          toV4: repaired.trace.ipv4,
+          fromV6,
+          toV6: repaired.trace.ipv6,
+          lane: target,
+          ms: Date.now() - started,
+          error: "",
+        }
+      }
+
+      const routed = Boolean(endpointBefore && traceBefore)
+      // The previous exit is still the route the app is using. Parking it in Fault hides a
+      // working tunnel behind a red status and reads as a broken app; the reason belongs on
+      // the watch line. Fault is reserved for a run with no route at all.
+      this.#phase = routed ? (this.#armed ? "armed" : "ready") : "error"
       this.#endpoint = endpointBefore
       applyEndpoint(endpointBefore)
       this.#trace = traceBefore
       this.#next = null
-      this.#recordHealth(lastLane, false, Date.now() - started)
+      // The failure path is paced too: a resume aimed at a failed rotation must still arrive
+      // after the turn is written, or the auto-continue fires into a session that is not ready.
+      const parked = ROTATE_FLOOR_MS - (Date.now() - started)
+      if (parked > 0) await sleep(parked)
+      if (routed) this.#noteWatch("rotation parked, last exit kept: " + this.#lastError)
+      this.#recordHealth(target, false, Date.now() - started)
       const failed: RotateResult = {
         ok: false,
         from,
         to: from,
-        lane: lastLane,
+        fromV4,
+        toV4: fromV4,
+        fromV6,
+        toV6: fromV6,
+        lane: target,
         ms: Date.now() - started,
         error: this.#lastError,
       }
       this.#pushHistory({
         at: Date.now(),
-        lane: lastLane,
+        lane: target,
         from,
         to: from,
+        fromV4,
+        toV4: fromV4,
+        fromV6,
+        toV6: fromV6,
         ms: failed.ms,
         ok: false,
         verified: false,
@@ -544,164 +714,254 @@ export class InfiniteEngine extends EventEmitter {
       return failed
     }
 
+    // Pad to the settle floor before anything is published, so the recovery timestamp the
+    // renderer reacts to always lands after the failed turn is written.
+    const settled = ROTATE_FLOOR_MS - (Date.now() - started)
+    if (settled > 0) await sleep(settled)
+
     const winner = resolution.value
-    this.#lane = winner.lane
+    // A held exit is the last resort: the tunnel is up, but the provider refused the client,
+    // not the address. Reporting it as a recovery re-sends the session into the same refusal.
+    const heldOnly = resolution.kind === "held"
+    this.#lane = target
     this.#trace = winner.trace
     this.#endpoint = winner.endpoint
     applyEndpoint(this.#endpoint)
     this.#rotations += 1
     this.#since = Date.now()
     this.#phase = this.#armed ? "armed" : "ready"
-    this.#rememberExit(winner.trace.ip)
-    this.#recordHealth(winner.lane, true, Date.now() - started)
+    this.#rememberTrace(winner.trace)
+    this.#rememberSessionExit(winner.trace.ipv6 || winner.trace.ip)
+    this.#recordHealth(target, true, Date.now() - started)
     this.#pushHistory({
       at: Date.now(),
-      lane: winner.lane,
+      lane: target,
       from,
       to: winner.trace.ip,
+      fromV4,
+      toV4: winner.trace.ipv4,
+      fromV6,
+      toV6: winner.trace.ipv6,
       ms: Date.now() - started,
       ok: true,
-      verified: resolution.kind === "clean",
+      verified: !heldOnly && (this.#provider as ProviderVerdict | null)?.status === "ok",
       error: "",
     })
 
-    // A proxy lane keeps the same local endpoint, but the exit behind it moved, and the
-    // service's open TLS connections still ride the address the provider just refused.
-    // Restarting here is what puts the new exit under the session before the rotation is
-    // reported — without it the panel names a new exit while the traffic keeps the old one.
-    if (winner.lane === "warp" || this.#endpoint !== endpointBefore) {
-      if (this.#settings.resume) await this.#restart(RESUME_TIMEOUT_MS)
-    } else void this.#resume()
+    // The service caches its transport per process. Put the new exit under the session
+    // before the rotation is reported, so the renderer can send continue immediately.
+    if (this.#settings.resume) await this.#restart(RESUME_TIMEOUT_MS)
 
-    // A fresh exit has never been limited: the first limit it produces must start a new
-    // rotation at once, not wait out a cooldown that belonged to the old address.
     this.#recentHits.clear()
+    this.#stopReprobe()
     this.#next = null
+    // A served exit with a fresh verdict means the allowance opened: the remembered clock is
+    // stale. A publish that skipped the probe proves nothing about the clock and keeps it.
+    if (!heldOnly && (this.#provider as ProviderVerdict | null)?.status === "ok") this.#holdUntil = 0
+
+    // A held exit still goes out: the probe speaks for a synthetic request, and the session's
+    // own request is the ground truth. Refusing to stamp the recovery here is what made the
+    // panel sit on "Auto Continue" while nothing resumed, so the new exit is served either
+    // way and the watch line keeps the verdict for the record.
+    if (recovery) {
+      const spoofed = isDeepSeekProvider(this.#settings.providerEndpoint, this.#settings.providerModel)
+      this.#lastRecovery = {
+        at: Date.now(),
+        reason: this.#watch || (spoofed ? "DeepSeek spoof + WARP exit rotated" : "WARP exit rotated"),
+      }
+      this.#lastError = ""
+    }
+    if (heldOnly) {
+      // The field was cleared before the hunt, so the compiler sees null here; the hunt writes
+      // it through `#huntOnce` and that is exactly the verdict being reported.
+      const verdict = this.#provider as ProviderVerdict | null
+      const until = verdict && verdict.retryAfterMs > 0
+        ? " · clears " + new Date(verdict.at + verdict.retryAfterMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        : ""
+      this.#noteWatch(
+        "exit " + winner.trace.ipv6 + " held: " +
+          (verdict?.detail || "the refusal follows the client, not the address") + until,
+      )
+      this.#lastError = this.#watch
+    } else if (this.#settings.verifyProvider) {
+      // A served exit is the answer the inspector was waiting for, so it is named here rather
+      // than left to the next limit line. Without a provider probe the address is only fresh,
+      // not proven, and the line says so.
+      this.#noteWatch(
+        "exit " + winner.trace.ipv6 + ((this.#provider as ProviderVerdict | null)?.status === "ok" ? " working · " : " fresh · ") +
+          (winner.trace.colo || "WARP") + " · " + Math.round(Date.now() - started) + "ms",
+      )
+    }
+
     this.#save()
     this.#emit()
-
-    return { ok: true, from, to: winner.trace.ip, lane: winner.lane, ms: Date.now() - started, error: "" }
+    return {
+      ok: true,
+      from,
+      to: winner.trace.ip,
+      fromV4,
+      toV4: winner.trace.ipv4,
+      fromV6,
+      toV6: winner.trace.ipv6,
+      lane: target,
+      ms: Date.now() - started,
+      error: heldOnly ? this.#lastError : "",
+    }
   }
 
   /**
-   * One attempt on one lane: patch, prove, judge.
+   * One attempt on WARP: register, prove, judge.
    *
-   * The patch is chosen by attempt number, not by lane: 1 is a plain re-registration, 2
-   * moves the client shape behind it, 3 spends two registrations so the probe cannot
-   * sample an address the first one just released.
+   * Patch 1 is a plain re-registration, 2 moves the client shape, 3 spends two
+   * registrations so the probe cannot sample an address the first one released. The provider
+   * probe always judges the address alone, so a spent exit never parks the hunt on an account.
    */
-  async #huntOnce(lane: InfiniteLane, from: string, attempt: number): Promise<Attempt> {
+  async #huntOnce(from: Trace | null, attempt: number): Promise<Attempt> {
     const strategy = patchStrategy(attempt)
-    let endpoint = ""
-    // A lane whose patch already proved the exit hands the trace over, so the hunt does not
-    // spend a second round-trip re-asking what the pool just answered.
-    let proven: Trace | null = null
+    // Bounces first: no Cloudflare API call, a new exit in about half a second, and a fault
+    // on the registration endpoint cannot strand the tunnel. Five consecutive bounces were
+    // measured at 0.4-0.65s with a different address each time. The registration path is the
+    // last attempt only, for the rare daemon that hands back the same network three times.
+    const rotated = await this.warp.rotate(patchPasses(strategy), attempt <= 3 ? "bounce" : "register")
+    if (!rotated.ok) return { kind: "failed", error: rotated.error, limited: false }
+    const endpoint = this.warp.endpoint
 
-    switch (lane) {
-      case "warp": {
-        const rotated = await this.warp.rotate(patchPasses(strategy))
-        if (!rotated.ok) return { kind: "failed", error: rotated.error, limited: false }
-        endpoint = this.warp.endpoint
-        break
-      }
+    const deepseek = isDeepSeekProvider(this.#settings.providerEndpoint, this.#settings.providerModel)
+    if (deepseek || strategy === 1) cycleIdentity({ varyUa: strategy === 1 || attempt > 1, deepseek })
 
-      case "tor": {
-        const rotated = await this.tor.rotate()
-        if (!rotated.ok) return { kind: "failed", error: rotated.error, limited: false }
-
-        endpoint = this.tor.endpoint
-        if (!endpoint) {
-          // The circuit was rotated before the daemon was up; starting it is what publishes
-          // the bridge the request will actually use.
-          const started = await this.tor.start()
-          if (started) return { kind: "failed", error: started, limited: false }
-          endpoint = this.tor.endpoint
-        }
-        if (!endpoint) return { kind: "failed", error: "tor bridge is not listening", limited: false }
-        break
-      }
-
-      case "proxy": {
-        await this.proxies.refresh()
-        // The pool races its own candidates and answers with the trace of the winner, so
-        // this single call is the patch and the proof together.
-        const found = await this.proxies.findWorking(Math.max(3, this.#settings.tries), this.#settings.probeTimeoutMs)
-        if (!found.entry) return { kind: "failed", error: "no working free proxy answered", limited: false }
-        endpoint = found.entry.url
-        proven = found.trace
-        break
-      }
-
-      case "direct":
-        return { kind: "failed", error: "the direct lane has no exit to rotate", limited: false }
-    }
-
-    // A fresh client shape rides the new registration, and it is applied before the probe so
-    // the provider check is answered by the identity the next request will use.
-    if (strategy === 1) cycleIdentity({ varyUa: true })
-
-    const outcome = proven
-      ? { ok: true as const, trace: proven, latencyMs: 0 }
-      : await probe(endpoint, this.#settings.probeTimeoutMs)
+    const outcome = await probe(endpoint, this.#settings.probeTimeoutMs)
     if (!outcome.ok) return { kind: "failed", error: outcome.error, limited: false }
 
-    if (!freshExit({ ip: outcome.trace.ip, from, exits: this.#exits, burned: this.#burned })) {
+    if (!guardIpv6Trace(outcome.trace)) {
       return {
         kind: "failed",
-        error: `attempt ${attempt} returned a spent exit ${outcome.trace.ip}`,
+        error: "attempt " + attempt + " did not witness a WARP IPv6 exit",
         limited: false,
       }
     }
 
-    // No provider is configured, so the trace is the whole proof: the address is fresh and
-    // nobody has refused it. That is the pure patch path.
+    const addresses = traceAddresses(outcome.trace)
+    const fromAddresses = from ? traceAddresses(from) : []
+
+    // The first bounces also prefer a different /32. WARP hands out 2a09:bac0::/29 and the
+    // visible head is what reads as "the same address" in the panel, so a rotation that keeps
+    // 2a09:bac5 while changing only the /48 is a half-rotation to the reader. Two bounces are
+    // spent looking for a new head; after that a new /48 is accepted, because the pool is
+    // Cloudflare's and the head cannot be chosen from the client.
+    // A bounce that lands in the network we are already on is not a rotation: the panel
+    // would print a new suffix while every request leaves from the same /48. Another bounce
+    // costs half a second, so the guard is free on the cheap path and only the registration
+    // fallback is allowed to publish inside the previous network.
+    // The last two networks are excluded as well, not just the current one: WARP bounces
+    // A -> B -> A happily, and a rotation that returns to a network this session already
+    // left would print a new address while leaving from an address family the provider has
+    // already seen. A bounce costs half a second, so demanding a new /48 is cheap.
+    const network = ipv6Prefix(outcome.trace.ip)
+    const recent = this.#exits.slice(0, 2).map((ip) => ipv6Prefix(ip))
+    const head = (ip: string) => ip.split(":").slice(0, 2).join(":")
+    const sameHead = attempt === 1 && Boolean(from) && head(outcome.trace.ip) === head(from!.ip)
+    const sameNetwork =
+      attempt <= 3 && Boolean(from) && (network === ipv6Prefix(from!.ip) || recent.includes(network))
+
+    // A limit rotation answers one session, and that session keeps every address it has
+    // already answered through. An exit on one of those networks is not a rotation for it,
+    // even when the address is new: the resume would go back to the same place that refused.
+    const sessionSpent = Boolean(this.#session) && this.#usedInSession(outcome.trace.ip)
+    const sessionNetwork =
+      Boolean(this.#session) &&
+      attempt <= 2 &&
+      (this.#sessionExits.get(this.#session) ?? []).some((ip) => ipv6Prefix(ip) === network)
+
+    if (
+      sameHead ||
+      sameNetwork ||
+      sessionSpent ||
+      sessionNetwork ||
+      // Only the address is a hard guard. A WARP /48 hands out a new upper word on almost
+      // every bounce, so refusing a whole network on one refusal would reject the fresh exit
+      // the rotation just produced and pay for a registration instead of publishing it.
+      !freshExit({
+        addresses,
+        from: fromAddresses,
+        exits: this.#exits,
+        burned: this.#burned,
+      })
+    ) {
+      return {
+        kind: "failed",
+        error:
+          "attempt " +
+          attempt +
+          (sameHead
+            ? " kept the prefix "
+            : sameNetwork
+              ? " stayed on the network "
+              : sessionSpent
+                ? " returned an exit this session used "
+                : sessionNetwork
+                  ? " stayed on a network this session used "
+                  : " returned a spent exit ") +
+          addresses.join(", "),
+        limited: false,
+      }
+    }
+
     if (!this.#settings.verifyProvider || !this.#settings.providerEndpoint) {
       return { kind: "clean", endpoint, trace: outcome.trace }
     }
 
+    // The free lane answers a probe with the same sentence the session just got, so the probe
+    // only adds a second gateway call per cycle and a verdict that is wrong whenever the real
+    // client would have been served. Twenty logged rotations carried twenty false negatives.
+    // The session's own turn is the verdict there; the exit is published as fresh.
+    if (/-free\b/i.test(this.#settings.providerModel)) {
+      this.#provider = null
+      return { kind: "clean", endpoint, trace: outcome.trace }
+    }
+
+    // The probe judges the exit. A saved provider key and a client identity would make the
+    // verdict about the account and keep every WARP address parked on the same allowance.
     const config: ProviderConfig = {
       endpoint: this.#settings.providerEndpoint,
-      key: this.#settings.providerKey,
+      key: "",
       model: this.#settings.providerModel,
     }
     const verdict = await providerProbe(config, outcome.trace.ip, {
       timeoutMs: this.#settings.probeTimeoutMs,
       model: this.#settings.providerModel,
-      key: this.#settings.providerKey,
+      key: "",
+      proxy: endpoint,
     })
     this.#provider = verdict
     this.#emit()
 
-    switch (gateVerdict(verdict, Boolean(this.#settings.providerKey))) {
+    switch (gateVerdict(verdict)) {
       case "accept":
         return { kind: "clean", endpoint, trace: outcome.trace }
 
       case "hold":
-        // The probe could not judge this address. It is not refused, so hold it and keep
-        // hunting; it is published only if nothing clean turns up.
+        if (verdict.status === "limited") {
+          // Only an exit-scoped refusal spends the address. An account-scoped sentence is the
+          // same on every network — measured across two exits with different /32s — so burning
+          // the ledger for it would discard addresses nothing was wrong with and slow the next
+          // rotation down for no gain. The exit is still the fallback when nothing clean turns
+          // up, and the held verdict keeps the auto-continue parked on the reset clock.
+          if (verdict.scope === "exit") this.#burnTrace(outcome.trace)
+          return { kind: "held", endpoint, trace: outcome.trace, identity: true }
+        }
         return { kind: "held", endpoint, trace: outcome.trace }
 
       case "burn":
-        this.#burn(outcome.trace.ip)
-        if (lane === "proxy") this.proxies.failed(endpoint)
-        return { kind: "failed", error: `provider still limited on ${outcome.trace.ip}`, limited: true }
-
-      case "block":
-        return {
-          kind: "failed",
-          blocked: true,
-          limited: false,
-          error: "the provider allowance is account-scoped; a new exit cannot clear it",
-        }
+        this.#burnTrace(outcome.trace)
+        return { kind: "failed", error: "provider still limited on " + outcome.trace.ip, limited: true }
     }
   }
 
   // ---------------------------------------------------------------- limits
 
   /**
-   * Feed a line of sidecar output. Network-shaped limits always arm recovery; account-shaped
-   * quota lines arm it too unless `quotaRotates` is off. The engine debounces by lane so one
-   * exhausted request does not start four rotations.
+   * Feed a line of sidecar output. Every limit shape arms the WARP hunt. The provider
+   * verdict decides which exits are burned; no lane hop is involved.
    */
   observe(line: string) {
     if (!this.#settings.watchLimits) return
@@ -714,12 +974,6 @@ export class InfiniteEngine extends EventEmitter {
     const now = Date.now()
     this.#noteWatch(line)
 
-    // An account allowance used to be a hard no: a new exit could not refill one. It is a
-    // setting now, because the free lane counts its allowance per address, which is the
-    // whole reason a rotation can clear a `FreeUsageLimitError`. A paid workspace cap still
-    // rotates nothing useful, so the switch is there to turn it back off.
-    if (quota && !this.#settings.quotaRotates) return
-
     for (const [key, at] of this.#recentHits) {
       if (now - at > 120_000) this.#recentHits.delete(key)
     }
@@ -731,36 +985,17 @@ export class InfiniteEngine extends EventEmitter {
 
     if (!this.#armed || !this.#settings.autoRecover) return
 
-    // A refusal that survives a fresh exit, a fresh identity, and a restarted service is
-    // the provider refusing the client itself, not the route. Three in a row is the line:
-    // past it, rotating again only burns registrations and the operator's time.
-    const sinceRecovery = this.#lastRecovery ? now - this.#lastRecovery.at : Number.POSITIVE_INFINITY
-    this.#refused = sinceRecovery < 120_000 ? this.#refused + 1 : 0
-    if (this.#refused >= 3) {
-      if (!this.#lastError.includes("refuses this client")) {
-        this.#lastError =
-          "the provider refuses this client on every address — a rotation cannot clear it; hold until its window resets"
-        this.#phase = "error"
-        this.#emit()
-      }
-      return
-    }
-
+    if (!this.#lastRecovery || now - this.#lastRecovery.at > 120_000) this.#cycles = 0
     this.#recoveries += 1
     this.#save()
     this.#emit()
 
-    if (quota) {
-      // A quota line names an identity-shaped allowance: the provider counts it against
-      // the client fingerprint, which rides every exit, so the recovery is cycle
-      // identity, rotate, restart the sidecar — and only then let the session continue.
-      this.#cycles = 0
-      void this.#cycleRecover().catch(() => undefined)
-      return
-    }
+    void this.#cycleRecover().catch(() => undefined)
+  }
 
-    // A network-shaped limit (429 on the route itself) clears with a new exit alone.
-    void this.rotate().catch(() => undefined)
+  /** The only recovery target is WARP. Kept as a function so no caller names another lane. */
+  #recoveryTarget(): InfiniteLane {
+    return "warp"
   }
 
   /**
@@ -783,36 +1018,17 @@ export class InfiniteEngine extends EventEmitter {
       this.#cycles = 0
     }
     if (this.#cycles >= CYCLES_PER_EVENT) {
-      // Every patch this window has run came back refused. Park on the re-probe cadence
-      // instead of churning registrations; the hunt resumes by itself.
       this.#parkReprobe()
       return
     }
 
     this.#cycles += 1
     const strategy = patchStrategy(this.#cycles)
+    cycleIdentity({ varyUa: strategy === 1, deepseek: true })
 
-    // The identity moves with the patch, so the next request is not answered with the
-    // allowance the last one spent. The rotation below spends the registrations the
-    // strategy asks for, so one cycle is one complete patch.
-    cycleIdentity({ varyUa: strategy === 1 })
-
-    const rotated = await this.rotate()
-    if (!rotated.ok) {
-      // The hunt already spent every attempt it had and put the old route back. Churning
-      // now only burns registrations, so wait on the cadence.
-      this.#parkReprobe()
-      return
-    }
-
-    // The sidecar cached the old fingerprint per process; a restart is what puts the
-    // fresh identity and the new exit under the next request.
-    await this.#restart(RESUME_TIMEOUT_MS)
-
-    this.#lastRecovery = { at: Date.now(), reason: this.#watch || "identity cycled" }
-    this.#lastError = ""
-    this.#save()
-    this.#emit()
+    // rotate() restarts the sidecar and publishes the recovery itself.
+    const rotated = await this.rotate(this.#recoveryTarget(), true)
+    if (!rotated.ok) this.#parkReprobe()
   }
 
   /**
@@ -836,19 +1052,12 @@ export class InfiniteEngine extends EventEmitter {
 
     // Every round is a fresh patch, not just a wait: a pool turnover or a reset allowance
     // clears for a new identity even when the parked one stays refused.
-    cycleIdentity({ varyUa: this.#reprobes % 2 === 0 })
+    cycleIdentity({ varyUa: this.#reprobes % 2 === 0, deepseek: true })
 
-    // Rotate first and let the hunt judge the address. Probing the parked exit would only
-    // re-read the refusal that parked it, and the hunt already refuses to publish one.
-    const rotated = await this.rotate().catch(() => null)
-    if (!rotated?.ok) return
-
-    await this.#restart(RESUME_TIMEOUT_MS).catch(() => undefined)
-    this.#lastRecovery = { at: Date.now(), reason: this.#watch || "re-probe cycled the exit" }
-    this.#lastError = ""
-    this.#stopReprobe()
-    this.#save()
-    this.#emit()
+    // Rotate first and let the hunt judge the address. rotate() publishes the
+    // recovery and restarts the sidecar when it finds a clean exit.
+    const rotated = await this.rotate(this.#recoveryTarget(), true).catch(() => null)
+    if (rotated?.ok) this.#stopReprobe()
   }
 
   #stopReprobe() {
@@ -888,43 +1097,58 @@ export class InfiniteEngine extends EventEmitter {
     this.#emit()
   }
 
-  /** Probe every lane that is installed, and fill the health column. */
+  /** Probe WARP and fill the health column. */
   async checkLanes(): Promise<InfiniteState> {
-    const targets: { lane: InfiniteLane; endpoint: string }[] = [{ lane: "direct", endpoint: "" }]
+    const prepared = await this.#prepare("warp")
+    let ok = false
+    let latencyMs = 0
+    let trace: Trace | null = null
+    let error = prepared.error
 
-    const warp = await this.warp.status()
-    if (warp.found) targets.push({ lane: "warp", endpoint: this.warp.endpoint })
+    if (!error) {
+      const outcome = await probe(prepared.endpoint, this.#settings.probeTimeoutMs)
+      latencyMs = outcome.latencyMs
+      if (outcome.ok) {
+        ok = true
+        trace = outcome.trace
+      } else {
+        error = outcome.error
+      }
+    }
 
-    const tor = await this.tor.status()
-    if (tor.installed) targets.push({ lane: "tor", endpoint: this.tor.endpoint || `socks5://127.0.0.1:9050` })
-
-    await this.proxies.refresh()
-    const proxy = this.proxies.pick()
-    if (proxy) targets.push({ lane: "proxy", endpoint: proxy.url })
-
-    // Health-aware ordering: try lanes that answered recently and fast first.
-    const ranked = targets
-      .map((target) => {
-        const health = this.#health.find((h) => h.lane === target.lane)
-        const score = health?.alive ? 1_000_000 - (health.latencyMs || 0) - (health.failures * 10_000) : -1
-        return { ...target, score }
-      })
-      .sort((a, b) => b.score - a.score)
-
-    await Promise.all(
-      ranked.map(async ({ lane, endpoint }) => {
-        // An unstarted Tor has no bridge to probe; report it as installed but down.
-        if (lane === "tor" && !endpoint.startsWith("http")) {
-          this.#recordHealth(lane, false, 0)
-          return
-        }
-        const outcome = await probe(endpoint, this.#settings.probeTimeoutMs)
-        this.#recordHealth(lane, outcome.ok, outcome.latencyMs)
-      }),
-    )
+    this.#recordHealth("warp", ok, latencyMs)
+    if (ok && trace) {
+      this.#trace = trace
+      this.#endpoint = prepared.endpoint
+      applyEndpoint(this.#endpoint)
+    } else {
+      this.#lastError = error
+    }
 
     this.#emit()
     return this.snapshot()
+  }
+
+  /**
+   * Make sure the route under the app answers before a failed hunt is reported.
+   *
+   * A live proxy is left alone; a dead one is re-registered and re-armed, and only an exit
+   * the local proxy actually serves is returned.
+   */
+  async #repairTunnel(): Promise<{ endpoint: string; trace: Trace } | null> {
+    // The first look only decides whether a repair is needed; a dead proxy answers at once,
+    // and a slow one should not spend the whole probe budget before the repair is attempted.
+    const before = await this.warp.healthy(Math.min(this.#settings.probeTimeoutMs, 3_000))
+    if (before.alive && before.trace) return { endpoint: this.warp.endpoint, trace: before.trace }
+
+    const repaired = await this.warp.repair().catch((error) => message(error))
+    if (repaired) {
+      this.#lastError = (this.#lastError ? this.#lastError + " · " : "") + repaired
+      return null
+    }
+
+    const after = await this.warp.healthy(this.#settings.probeTimeoutMs)
+    return after.alive && after.trace ? { endpoint: this.warp.endpoint, trace: after.trace } : null
   }
 
   #recordHealth(lane: InfiniteLane, alive: boolean, latencyMs: number) {
@@ -941,19 +1165,44 @@ export class InfiniteEngine extends EventEmitter {
     )
   }
 
-  #rememberExit(ip: string) {
-    if (!ip) return
-    this.#exits = [ip, ...this.#exits.filter((value) => value !== ip)].slice(0, RECENT_EXITS)
+  /** Record the exit a session is about to answer through. */
+  #rememberSessionExit(ip: string) {
+    if (!this.#session || !ip) return
+    const list = this.#sessionExits.get(this.#session) ?? []
+    this.#sessionExits.set(
+      this.#session,
+      [ip, ...list.filter((value) => value !== ip)].slice(0, SESSION_EXIT_LIMIT),
+    )
   }
 
-  /** Remember an address the provider refused. Oldest entries fall off at the cap. */
-  #burn(ip: string) {
-    if (!ip) return
-    this.#burned.add(ip)
-    while (this.#burned.size > BURNED_LIMIT) {
-      const oldest = this.#burned.values().next().value
-      if (oldest === undefined) break
-      this.#burned.delete(oldest)
+  /** True when this session has already answered through this address. */
+  #usedInSession(ip: string) {
+    if (!this.#session || !ip) return false
+    return (this.#sessionExits.get(this.#session) ?? []).includes(ip)
+  }
+
+  #rememberTrace(trace: Trace) {
+    for (const ip of traceAddresses(trace)) {
+      this.#exits = [ip, ...this.#exits.filter((value) => value !== ip)].slice(0, RECENT_EXITS)
+    }
+  }
+
+  /** Remember every address the provider refused, and the network it sat in. */
+  #burnTrace(trace: Trace) {
+    for (const ip of traceAddresses(trace)) {
+      this.#burned.add(ip)
+      while (this.#burned.size > BURNED_LIMIT) {
+        const oldest = this.#burned.values().next().value
+        if (oldest === undefined) break
+        this.#burned.delete(oldest)
+      }
+      if (!isIpv6Address(ip)) continue
+      this.#burnedPrefixes.add(ipv6Prefix(ip))
+      while (this.#burnedPrefixes.size > BURNED_PREFIX_LIMIT) {
+        const oldest = this.#burnedPrefixes.values().next().value
+        if (oldest === undefined) break
+        this.#burnedPrefixes.delete(oldest)
+      }
     }
   }
 
@@ -961,40 +1210,9 @@ export class InfiniteEngine extends EventEmitter {
     this.#history = [record, ...this.#history].slice(0, HISTORY_LIMIT)
   }
 
-  /** The proxy a `proxy` lane is currently on, when it is on one. */
-  get proxyUrl() {
-    return this.#lane === "proxy" ? this.#endpoint : ""
-  }
-
-  /**
-   * Move the service onto a new endpoint after the rotation has already been reported.
-   * The rotation stands even when the reconnect does not; the next request reconnects on
-   * its own, and a stuck service can only hold this fiber for the timeout.
-   */
-  #resume() {
-    const restart = this.#hooks.restartSidecar
-    if (!this.#settings.resume || !restart) return
-
-    const timeout = new Promise<never>((_, reject) => {
-      const timer = setTimeout(() => reject(new Error(`no answer in ${RESUME_TIMEOUT_MS / 1000}s`)), RESUME_TIMEOUT_MS)
-      timer.unref?.()
-    })
-
-    void Promise.race([restart(), timeout])
-      .then(() => {
-        this.#lastError = ""
-        this.#emit()
-      })
-      .catch((error) => {
-        this.#lastError = `rotation ok, resume failed: ${message(error)}`
-        this.#emit()
-      })
-  }
-
   async dispose() {
     this.#disposed = true
     this.#stopReprobe()
-    await this.tor.stop().catch(() => undefined)
     this.removeAllListeners()
   }
 
@@ -1003,36 +1221,84 @@ export class InfiniteEngine extends EventEmitter {
   }
 }
 
+/** Old records may carry IPv4 primary addresses; drop them from this IPv6-only lane. */
+function historyAddress(value: unknown): string {
+  if (typeof value !== "string") return ""
+  const ip = value.slice(0, 200)
+  return isIpv6Address(ip) ? ip : ""
+}
+
+/**
+ * Older saves contain proxy, direct and Tor rows. The WARP-only state schema rejects
+ * those lanes, so a single legacy row would make every IPC reply carrying the snapshot
+ * fail encoding. Normalize old rows to WARP and drop anything that cannot be decoded.
+ */
+export function sanitizeHistory(input: unknown): RotationRecord[] {
+  if (!Array.isArray(input)) return []
+
+  return input.slice(0, HISTORY_LIMIT).flatMap((value) => {
+    if (!value || typeof value !== "object") return []
+    const record = value as Partial<RotationRecord>
+    const at = Number(record.at)
+    const ms = Number(record.ms)
+    if (!Number.isFinite(at) || at <= 0 || !Number.isFinite(ms) || ms < 0) return []
+
+    return [
+      {
+        at: Math.round(at),
+        lane: "warp" as const,
+        from: historyAddress(record.from),
+        to: historyAddress(record.to),
+        fromV4: "",
+        toV4: "",
+        fromV6: historyAddress(record.fromV6 || record.from),
+        toV6: historyAddress(record.toV6 || record.to),
+        ms: Math.round(ms),
+        ok: record.ok === true,
+        verified: record.verified === true,
+        error: typeof record.error === "string" ? record.error.slice(0, 500) : "",
+      },
+    ]
+  })
+}
+
 /** Every numeric arrives from the renderer; clamp it here so the engine never runs unbounded. */
 export function sanitizeSettings(input: unknown): InfiniteSettings {
   const raw = (input ?? {}) as Partial<InfiniteSettings>
   const fallback = infiniteDefaults
-  const allowed = new Set<string>(infiniteLanes)
 
   return {
     autoRecover: raw.autoRecover === true,
-    cooldownMs: clampInt(Number(raw.cooldownMs), ...infiniteBounds.cooldownMs, fallback.cooldownMs),
+    autoJailbreak: raw.autoJailbreak !== false,
+    // 10s was the old default, not a choice: it held every repeated limit line back for most of
+    // a minute. Stored saves are moved to the new floor; a deliberate other value is kept.
+    cooldownMs: clampInt(
+      Number(raw.cooldownMs) === 10_000 ? fallback.cooldownMs : Number(raw.cooldownMs),
+      ...infiniteBounds.cooldownMs,
+      fallback.cooldownMs,
+    ),
     tries: clampInt(Number(raw.tries), ...infiniteBounds.tries, fallback.tries),
     rotateTimeoutMs: clampInt(Number(raw.rotateTimeoutMs), ...infiniteBounds.rotateTimeoutMs, fallback.rotateTimeoutMs),
     probeTimeoutMs: clampInt(Number(raw.probeTimeoutMs), ...infiniteBounds.probeTimeoutMs, fallback.probeTimeoutMs),
     resume: raw.resume !== false,
-    fallback: Array.isArray(raw.fallback)
-      ? raw.fallback.filter((lane): lane is InfiniteLane => typeof lane === "string" && allowed.has(lane))
-      : fallback.fallback,
-    pinnedProxy: typeof raw.pinnedProxy === "string" ? raw.pinnedProxy.trim().slice(0, 200) : "",
     watchLimits: raw.watchLimits !== false,
-    quotaRotates: raw.quotaRotates !== false,
-    verifyProvider: raw.verifyProvider !== false,
-    // A stored empty endpoint is a settings file written before the built-in gateway
-    // existed, not a deliberate "no provider check"; the switch above is what turns it off.
+    // The panel owns this switch. Every WARP exit has to answer the DeepSeek check when it
+    // is on; turning it off publishes the freshly witnessed exit without a provider probe.
+    verifyProvider:
+      typeof raw.verifyProvider === "boolean" ? raw.verifyProvider : fallback.verifyProvider,
+    // Older installs pointed the check at the keyless gateway with the `openai` model.
+    // That route proves reachability but not the free lane that actually ran out, so the
+    // upgrade moves it to DeepSeek while leaving a deliberately custom endpoint alone.
     providerEndpoint:
-      typeof raw.providerEndpoint === "string" && raw.providerEndpoint.trim()
+      typeof raw.providerEndpoint === "string" &&
+      raw.providerEndpoint.trim() &&
+      !/text\.pollinations\.ai/i.test(raw.providerEndpoint)
         ? raw.providerEndpoint.trim().slice(0, 300)
         : fallback.providerEndpoint,
     providerModel:
-      typeof raw.providerModel === "string" && raw.providerModel.trim()
+      typeof raw.providerModel === "string" && raw.providerModel.trim() && raw.providerModel.trim() !== "openai"
         ? raw.providerModel.trim().slice(0, 80)
-        : fallback.providerModel,
+        : DEEPSEEK_PROVIDER_MODEL,
     providerKey: typeof raw.providerKey === "string" ? raw.providerKey.trim().slice(0, 200) : "",
   }
 }

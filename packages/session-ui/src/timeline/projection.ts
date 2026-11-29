@@ -669,7 +669,13 @@ function usageLimit(
 ) {
   const type = message.error?.type
 
-  if (type !== "provider.free-limit" && type !== "provider.go-limit") return {}
+  if (
+    !type ||
+    !/^provider\..*-limit$/.test(type) ||
+    type === "provider.budget-limit" ||
+    type === "provider.model-budget-limit"
+  )
+    return {}
 
   const kind = type === "provider.go-limit" ? ("go-limit" as const) : ("free-limit" as const)
   const delay = message.error?.retryAfterMs

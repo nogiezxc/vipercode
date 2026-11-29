@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { parseProviderVerdict, splitStatus } from "./provider"
+import { parseProviderVerdict, parseRawResponse, parseRetryAfter, providerBody, providerCurlArgs, providerHeaders, splitStatus } from "./provider"
 
 const base = { ip: "203.0.113.9", model: "deepseek-v4.1-flash-free", at: 1 }
 
@@ -12,11 +12,23 @@ describe("parseProviderVerdict", () => {
         message: "Free usage limit reached. Free models work in OpenCode",
       },
     })
-    expect(parseProviderVerdict({ ...base, status: 429, body }).status).toBe("limited")
+    const verdict = parseProviderVerdict({ ...base, status: 429, body })
+    expect(verdict.status).toBe("limited")
+    // The typed error names an allowance that follows the client, not the exit.
+    expect(verdict.scope).toBe("identity")
   })
 
-  test("a 429 with no body is still limited", () => {
-    expect(parseProviderVerdict({ ...base, status: 429, body: "" }).status).toBe("limited")
+  test("a 429 with no body is still limited, and the exit owns it", () => {
+    const verdict = parseProviderVerdict({ ...base, status: 429, body: "" })
+    expect(verdict.status).toBe("limited")
+    expect(verdict.scope).toBe("exit")
+  })
+
+  test("a bare rate limit names the route, not the account", () => {
+    const body = '{"error":{"message":"Too many requests"}}'
+    const verdict = parseProviderVerdict({ ...base, status: 429, body })
+    expect(verdict.status).toBe("limited")
+    expect(verdict.scope).toBe("exit")
   })
 
   test("a chat completion is accepted", () => {
@@ -51,6 +63,79 @@ describe("parseProviderVerdict", () => {
     const body = '{"error":{"type":"GoUsageLimitError","message":"Go usage limit exceeded"}}'
     expect(parseProviderVerdict({ ...base, status: 400, body }).status).toBe("limited")
   })
+
+  test("an account-scoped refusal is limited even when the status is not 429", () => {
+    const body = '{"error":{"message":"the free allowance is not per-exit"}}'
+    const verdict = parseProviderVerdict({ ...base, status: 400, body })
+    expect(verdict.status).toBe("limited")
+    expect(verdict.scope).toBe("identity")
+  })
+})
+
+const IDENTITY_FIELDS = [
+  "client_id",
+  "session_id",
+  "thread_id",
+  "request_id",
+  "prompt_cache_key",
+  "promptCacheKey",
+  "org_id",
+  "orgId",
+  "project_id",
+  "projectId",
+]
+
+const IDENTITY_HEADERS = [
+  "client-id",
+  "x-client",
+  "x-client-name",
+  "x-client-request-id",
+  "session-id",
+  "thread-id",
+  "x-opencode-session-id",
+  "x-session-affinity",
+  "x-opencode-session",
+  "x-opencode-client",
+  "x-org-id",
+  "x-opencode-org-id",
+  "x-opencode-project",
+]
+
+describe("address-only probe", () => {
+  test("the probe body carries no DeepSeek client identity", () => {
+    const body = JSON.parse(providerBody("deepseek-v4.1-flash-free"))
+    expect(body.model).toBe("deepseek-v4.1-flash-free")
+    expect(body.messages).toEqual([{ role: "user", content: "ping" }])
+    for (const field of IDENTITY_FIELDS) expect(body[field]).toBeUndefined()
+  })
+
+  test("a key stays a bearer but no account identity rides with it", () => {
+    const map = new Map(providerHeaders("key-1"))
+    expect(map.get("authorization")).toBe("Bearer key-1")
+    expect(map.get("user-agent")).toContain("vipercode")
+    for (const name of IDENTITY_HEADERS) expect(map.has(name)).toBe(false)
+  })
+
+  test("the keyless probe omits bearer and identity headers", () => {
+    const map = new Map(providerHeaders(""))
+    expect(map.has("authorization")).toBe(false)
+    for (const name of IDENTITY_HEADERS) expect(map.has(name)).toBe(false)
+  })
+})
+
+describe("providerCurlArgs", () => {
+  test("the WARP proxy is an option and the DeepSeek URL is the request target", () => {
+    const args = providerCurlArgs({
+      proxy: "http://127.0.0.1:40000",
+      target: "https://opencode.ai/inference/openai/v1/chat/completions",
+      body: "{}",
+      headers: [["content-type", "application/json"]],
+      seconds: 12,
+    })
+
+    expect(args[args.indexOf("--proxy") + 1]).toBe("http://127.0.0.1:40000")
+    expect(args.at(-1)).toBe("https://opencode.ai/inference/openai/v1/chat/completions")
+  })
 })
 
 describe("splitStatus", () => {
@@ -64,5 +149,47 @@ describe("splitStatus", () => {
 
   test("an answer with no status line reads as not landed", () => {
     expect(splitStatus("nothing here")).toEqual({ status: 0, body: "nothing here" })
+  })
+})
+
+describe("parseRetryAfter", () => {
+  test("a delta in seconds becomes milliseconds", () => {
+    // This is the exact header the live free lane answers with.
+    expect(parseRetryAfter("59536")).toBe(59_536_000)
+  })
+
+  test("an HTTP date becomes the wait until that moment", () => {
+    const at = new Date(Date.now() + 60_000).toUTCString()
+    const wait = parseRetryAfter(at)
+    expect(wait).toBeGreaterThan(50_000)
+    expect(wait).toBeLessThanOrEqual(60_000)
+  })
+
+  test("a missing or unreadable header names no window", () => {
+    expect(parseRetryAfter(undefined)).toBe(0)
+    expect(parseRetryAfter("")).toBe(0)
+    expect(parseRetryAfter("soon")).toBe(0)
+  })
+})
+
+describe("parseRawResponse", () => {
+  test("the refusal window survives the header split", () => {
+    const raw = [
+      "HTTP/1.1 429 Too Many Requests",
+      "Date: Sat, 28 Nov 2026 07:27:44 GMT",
+      "Retry-After: 59536",
+      "Cf-Placement: remote-IAD",
+      "",
+      '{"type":"error","error":{"type":"FreeUsageLimitError"}}',
+    ].join("\r\n")
+    const answer = parseRawResponse(raw)
+    expect(answer.status).toBe(429)
+    expect(answer.retryAfter).toBe("59536")
+    expect(parseRetryAfter(answer.retryAfter)).toBe(59_536_000)
+  })
+
+  test("a response with no retry-after names none", () => {
+    const answer = parseRawResponse("HTTP/1.1 200 OK\r\n\r\n{\"choices\":[]}")
+    expect(answer.retryAfter).toBeUndefined()
   })
 })

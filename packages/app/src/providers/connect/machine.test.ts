@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import {
+  connectMethods,
   selectProviderConnectView,
   startProviderConnect,
   transitionProviderConnect,
@@ -16,6 +17,11 @@ const key: ProviderConnectMethod = { type: "key", label: "API key" }
 const oauth: ProviderConnectMethod = { id: "oauth", type: "oauth", label: "Sign in" }
 
 const command: ProviderConnectMethod = { id: "cli", type: "command", label: "CLI", command: ["login"] }
+
+test("connectMethods drops CLI command sign-in", () => {
+  const integration = { methods: [command, oauth, key] } as unknown as Parameters<typeof connectMethods>[0]
+  expect(connectMethods(integration).map((method) => method.type)).toEqual(["oauth", "key"])
+})
 
 const authorization = (mode: "auto" | "code", attemptID = "att_1"): ProviderAuthorization => ({
   attemptID,

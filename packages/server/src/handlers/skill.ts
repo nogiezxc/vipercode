@@ -1,17 +1,17 @@
 import { Skill } from "@opencode/core/skill"
 import { Location } from "@opencode/core/location"
-import { DetectInput, Skills, empty, scan } from "@opencode/skills"
+import { DetectInput, Skills, empty, scan, type Fingerprint } from "@opencode/skills"
 import { HttpApiBuilder } from "effect/http-api"
 import { Effect } from "effect"
 import { Api } from "../api"
-import { response } from "../location"
+import { awaitPlugins, response } from "../location"
 
 // A fingerprint walks the tree, so it is cached per directory. The TTL is short
 // enough that adding a dependency is picked up without a restart, and the map is
 // capped so a client cannot grow it without bound by varying the directory.
 const TTL = 30_000
 const MAX_DIRECTORIES = 64
-const fingerprints = new Map<string, { at: number; value: ReturnType<typeof empty> }>()
+const fingerprints = new Map<string, { at: number; value: Fingerprint }>()
 
 const fingerprint = (directory: string) =>
   Effect.gen(function* () {
@@ -32,7 +32,15 @@ const fingerprint = (directory: string) =>
 
 export const SkillHandler = HttpApiBuilder.group(Api, "server.skill", (handlers) =>
   handlers
-    .handle("skill.list", () => response(Skill.Service.use((skill) => skill.list())))
+    // The registry is populated by the embedded-catalog and config-skill plugins, so the
+    // first request after a cold boot must wait for activation. Answering from the empty
+    // state gives the window an empty picker until some other route happens to wake them.
+    .handle("skill.list", () =>
+      Effect.gen(function* () {
+        yield* awaitPlugins
+        return yield* response(Skill.Service.use((skill) => skill.list()))
+      }),
+    )
     .handle("skill.detect", (ctx) =>
       response(
         Effect.gen(function* () {

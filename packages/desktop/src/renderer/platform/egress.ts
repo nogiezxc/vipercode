@@ -16,16 +16,28 @@ export function createEgressPlatform(api: ElectronAPI): EgressPlatform {
   const [settings, setSettings] = createSignal<InfiniteSettings | undefined>(undefined)
 
   const stop = api.onInfiniteChanged((next) => setState(next))
-  onCleanup(stop)
+  let disposed = false
+  onCleanup(() => {
+    disposed = true
+    stop()
+  })
 
-  void api
-    .infiniteState()
-    .then((value) => setState((current) => (current ? current : value)))
-    .catch(() => undefined)
-  void api
-    .infiniteSettings()
-    .then((value) => setSettings(value))
-    .catch(() => undefined)
+  // The first read can land before the desktop service has finished its own boot. Retry
+  // it so a stale or slow main process never leaves the panel parked on "loading".
+  const readWithRetry = async <Value>(read: () => Promise<Value>, apply: (value: Value) => void) => {
+    for (let attempt = 0; attempt < 12 && !disposed; attempt += 1) {
+      try {
+        const value = await read()
+        if (!disposed) apply(value)
+        return
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, Math.min(500 * (attempt + 1), 3_000)))
+      }
+    }
+  }
+
+  void readWithRetry(() => api.infiniteState(), (value) => setState((current) => current ?? value))
+  void readWithRetry(() => api.infiniteSettings(), setSettings)
 
   return {
     state,
@@ -34,8 +46,8 @@ export function createEgressPlatform(api: ElectronAPI): EgressPlatform {
       await api.infiniteSetLane(lane)
       void api.infiniteState().then((value) => setState(value))
     },
-    async rotate(lane: InfiniteLane | undefined) {
-      return api.infiniteRotate(lane)
+    async rotate(lane: InfiniteLane | undefined, recovery = false, sessionID = "") {
+      return api.infiniteRotate(lane, recovery, sessionID)
     },
     async arm(armed) {
       await api.infiniteArm(armed)

@@ -10,7 +10,6 @@ import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Menu } from "@opencode/ui/menu"
 import { MenuScroll } from "@opencode/ui/menu-scroll"
-import { Tooltip } from "@opencode/ui/tooltip"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection } from "@/runtime/server/registry"
 import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
@@ -38,8 +37,6 @@ import {
   type HomeSessionRowEvent,
   type HomeSessionRowState,
 } from "./row-machine"
-
-const SHOW_HOME_SESSION_ARCHIVE = false
 
 const HOME_SECTION_LABEL = "text-v2-text-text-muted [font-weight:440]"
 
@@ -687,7 +684,7 @@ function HomeSessionRow(
           <div
             data-slot="home-session-editor"
             class="flex h-10 min-w-0 w-full flex-1 items-center py-3 ps-1.5 pe-3 md:ps-3"
-            classList={{ "gap-1.5": props.desktop, "gap-2": !props.desktop, "md:pe-10": SHOW_HOME_SESSION_ARCHIVE }}
+            classList={{ "gap-1.5": props.desktop, "gap-2": !props.desktop, "md:pe-10": false }}
           >
             <HomeSessionIndicators server={props.server} isOpenTab={props.isOpenTab} record={props.record} />
             <div data-slot="home-session-labels" class="contents">
@@ -754,7 +751,7 @@ function HomeSessionRow(
             transition-[background-color,color,box-shadow] duration-[120ms] ease-in-out
             hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none
           `}
-          classList={{ "gap-1.5": props.desktop, "gap-2": !props.desktop, "md:pe-10": SHOW_HOME_SESSION_ARCHIVE }}
+          classList={{ "gap-1.5": props.desktop, "gap-2": !props.desktop, "md:pe-10": false }}
           onMouseDown={(event) => {
             if (event.button === 1) event.preventDefault()
           }}
@@ -874,29 +871,6 @@ function HomeSessionRow(
           </Menu.Content>
         </Menu.Portal>
       </Menu>
-      <Show when={SHOW_HOME_SESSION_ARCHIVE}>
-        <div
-          class={`
-            hover-reveal absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-1
-            group-hover/session:opacity-100 focus-within:opacity-100
-          `}
-        >
-          <Tooltip class="flex shrink-0 items-center" placement="bottom" value={props.language.t("common.archive")}>
-            <IconButton
-              data-action="home-session-archive"
-              variant="ghost-muted"
-              size="large"
-              icon={<Icon name="archive" />}
-              aria-label={props.language.t("common.archive")}
-              onClick={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                void props.onArchiveSession(props.record.session)
-              }}
-            />
-          </Tooltip>
-        </div>
-      </Show>
     </div>
   )
 }

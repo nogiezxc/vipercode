@@ -160,6 +160,14 @@ const read = Effect.fnUntraced(function* (file?: string) {
 const registered = Effect.fnUntraced(function* (file?: string, timeout?: number) {
   const info = yield* read(file)
   if (info === undefined) return { info: undefined, service: undefined, timedOut: false }
+  // A registration outlives the process that wrote it: a crashed, force-killed, or upgraded app
+  // leaves one behind. Probing its port can reach a different engine, whose 401 reads as "still
+  // starting" and holds the window on its splash forever, so a dead owner is cleared here.
+  if (yield* stopped(info.pid)) {
+    const fs = yield* FileSystem.FileSystem
+    yield* fs.remove(file ?? fallback()).pipe(Effect.ignore)
+    return { info: undefined, service: undefined, timedOut: false }
+  }
   return { info, ...(yield* Effect.promise(() => probeResult(info, timeout))) }
 })
 

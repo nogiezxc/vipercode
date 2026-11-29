@@ -8,8 +8,10 @@
 import { app, session } from "electron"
 import { Effect } from "effect"
 import { join } from "node:path"
+import { materializeAutoJb } from "./auto-jb"
 import { engine } from "./engine"
 import { ensureGatewayProvider } from "./gateway"
+import { ensureSpoofPlugin } from "./spoof-plugin"
 import { watchSidecarLogs, type Watcher } from "./watcher"
 
 /** The engine reads its provider config from here; the desktop redirects XDG, so match that. */
@@ -43,7 +45,7 @@ async function applySessionProxy(endpoint: string) {
         proxyBypassRules: "localhost;127.0.0.1;[::1];<local>",
       })
     } else {
-      await target.setProxy({ mode: "direct" })
+      await target.setProxy({ mode: "direct" }) // reset Chromium; not an egress lane
     }
     applied = endpoint
   } catch {
@@ -56,6 +58,12 @@ export const start = Effect.gen(function* () {
   // Before the engine reads its config: the keyless gateway provider has to exist for the
   // egress check to have a target that answers without a key.
   yield* Effect.promise(() => ensureGatewayProvider(configHome()))
+  yield* Effect.sync(() => ensureSpoofPlugin(configHome()))
+  // Unpack the opt-in sheet to a real file first: the sidecar cannot read inside the asar.
+  // The switch itself is an `instructions` entry in the engine config, so it survives an
+  // adopted service and lands on the next request after a flip.
+  const autoJb = yield* Effect.sync(() => materializeAutoJb(join(configHome(), "opencode", "opencode.json")))
+  yield* Effect.sync(() => engine.configure({ autoJb }))
   yield* Effect.promise(() => engine.load())
 
   // A restored endpoint is applied to Chromium too, not only to the environment.
@@ -70,10 +78,16 @@ export const start = Effect.gen(function* () {
 
   watcher = watchSidecarLogs((line) => engine.observe(line))
 
-  // The saved lane is re-proven after boot so the sidebar opens on the exit address the app
-  // left on. WARP answers immediately; Tor pays its bootstrap here, off the startup path.
-  const restoredLane = engine.lane
-  if (restoredLane !== "direct" && engine.settings.resume) void engine.activate(restoredLane).catch(() => undefined)
+  // Re-prove WARP after boot, then take a new exit. The lane comes back on the saved endpoint so the
+  // first paint has a route, and the rotation lands a moment later: every launch opens on a fresh
+  // address instead of the one the previous session left behind, without delaying the window.
+  if (engine.settings.resume) {
+    void engine
+      .activate("warp")
+      .then(() => new Promise((resolve) => setTimeout(resolve, 900)))
+      .then(() => engine.rotate("warp"))
+      .catch(() => undefined)
+  }
 
   yield* Effect.logInfo("egress engine ready", { lane: engine.lane, endpoint: engine.snapshot().endpoint })
 

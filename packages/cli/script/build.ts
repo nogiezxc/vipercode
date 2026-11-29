@@ -186,7 +186,14 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
     format: "esm",
     minify: true,
     bytecode: true,
-    sourcemap: Script.channel === "dev" || Script.channel === "local" ? "inline" : "none",
+    // Dev keeps inline maps for readable stacks. A release build of the dev channel can turn them off:
+    // they are the single largest thing in the compiled binary and never ship to users.
+    sourcemap:
+      process.env.OPENCODE_CLI_SOURCEMAP === "none"
+        ? "none"
+        : Script.channel === "dev" || Script.channel === "local"
+          ? "inline"
+          : "none",
     splitting: true,
     compile: {
       autoloadBunfig: false,

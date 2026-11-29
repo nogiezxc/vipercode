@@ -4,7 +4,7 @@ import type { Accessor } from "solid-js"
 import type { DesktopMenuAction, DesktopZoomLevel } from "@/shell/commands/desktop-menu"
 import type { DraftStore } from "@/runtime/persistence/drafts"
 import type { Bridge } from "@opencode/plugin/gui/host"
-import type { InfiniteSettings, InfiniteState } from "@opencode/app/egress"
+import type { InfiniteLane, InfiniteSettings, InfiniteState, RotateResult } from "@opencode/app/egress"
 
 type PickerPaths = string | string[] | null
 
@@ -84,6 +84,7 @@ type PlatformBase = {
 
   /** Egress (multi-lane proxy/rotation) platform — desktop only */
   egress?: EgressPlatform
+  updates?: UpdatesPlatform
 
   /** Provider presets read from the shipped presets.json — desktop only */
   presets?: PresetPlatform
@@ -177,14 +178,42 @@ export type PresetPlatform = {
 export type EgressPlatform = {
   state(): InfiniteState | undefined
   settings(): InfiniteSettings | undefined
-  setLane(lane: string): Promise<void>
-  rotate(lane?: string): Promise<{ ok: boolean; from?: string; to?: string; lane?: string; ms?: number; error?: string }>
+  setLane(lane: InfiniteLane): Promise<void>
+  rotate(lane?: InfiniteLane, recovery?: boolean, sessionID?: string): Promise<RotateResult>
   arm(armed: boolean): Promise<void>
   check(): Promise<void>
   checkUpdate(): Promise<{ available: boolean; version: string }>
   applyUpdate(): Promise<{ ok: boolean; error?: string }>
   observe(line: string): void
   save(next: InfiniteSettings): Promise<void>
+}
+
+/** The shell updater's state, mirrored from the desktop wire type so the app stays platform-free. */
+export type UpdateStatus = {
+  state:
+    | "unsupported"
+    | "idle"
+    | "checking"
+    | "available"
+    | "downloading"
+    | "ready"
+    | "up-to-date"
+    | "error"
+  version?: string
+  notes?: string
+  percent?: number
+  sha256?: string
+  error?: string
+  checkedAt?: number
+}
+
+/** The shell updater as the window sees it. Desktop builds always provide this; web does not. */
+export type UpdatesPlatform = {
+  state(): Promise<UpdateStatus>
+  check(): Promise<UpdateStatus>
+  download(): Promise<UpdateStatus>
+  install(): Promise<void>
+  onChange(listener: (status: UpdateStatus) => void): () => void
 }
 
 export type Platform = PlatformBase &

@@ -1063,6 +1063,10 @@ export function createSessionTimelineRowRenderer(input: {
     // The host owns live status and renders this slot itself.
     if (Predicate.isTagged(row(), "Activity")) return null
 
+    // A free limit is owned by the one status line under the last message.
+    const first = row()
+    if (Predicate.isTagged(first, "Error") && first.kind === "free-limit") return null
+
     if (Predicate.isTagged(row(), "UserMessage")) {
       const current = () => {
         const value = row()
@@ -1320,16 +1324,12 @@ export function createSessionTimelineRowRenderer(input: {
     const usageLimit = createMemo(() => {
       const kind = current().kind
 
-      if (kind !== "free-limit" && kind !== "go-limit") return
+      if (kind !== "go-limit") return
 
-      // The free allowance is the lane the engine recovers on its own: the row says so
-      // instead of parking the turn behind a reset clock the user would watch.
-      if (kind === "free-limit") return i18n.t("ui.sessionTurn.freeLimit.autoContinue")
-
-      const keys =
-        kind === "go-limit"
-          ? ({ title: "ui.sessionTurn.goLimit.title", lineReset: "ui.sessionTurn.goLimit.lineReset" } as const)
-          : ({ title: "ui.sessionTurn.freeLimit.title", lineReset: "ui.sessionTurn.freeLimit.lineReset" } as const)
+      const keys = {
+        title: "ui.sessionTurn.goLimit.title",
+        lineReset: "ui.sessionTurn.goLimit.lineReset",
+      } as const
 
       const at = current().resetAt
 

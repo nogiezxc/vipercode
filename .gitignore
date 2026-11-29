@@ -38,6 +38,7 @@ a.out
 target
 .scripts
 .cache
+.bun-cache
 .direnv/
 
 # Local dev files

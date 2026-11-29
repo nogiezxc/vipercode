@@ -40,18 +40,37 @@ export const infiniteHandlers = InfiniteRpcs.toLayer(
       InfiniteGetState: () => Effect.sync(() => engine.snapshot()),
       InfiniteGetSettings: () => Effect.sync(() => engine.settings),
       InfiniteSetSettings: ({ settings }) => Effect.sync(() => engine.setSettings(settings)),
-      InfiniteSetLane: ({ lane }) => Effect.tryPromise(() => engine.activate(lane)).pipe(Effect.orDie),
-      InfiniteRotate: ({ lane }) =>
-        Effect.tryPromise(() => engine.rotate(lane)).pipe(
+      InfiniteSetLane: ({ lane }) =>
+        Effect.tryPromise(() => engine.activate(lane)).pipe(
+          Effect.catch(() => Effect.sync(() => engine.snapshot())),
+        ),
+      InfiniteRotate: ({ lane, recovery, sessionID }) =>
+        Effect.tryPromise(() => engine.rotate(lane, recovery, sessionID)).pipe(
           Effect.map((result) => ({ ...result })),
-          Effect.orDie,
+          Effect.catch((error: unknown) =>
+            Effect.sync(() => ({
+              ok: false,
+              from: "",
+              to: "",
+              fromV4: "",
+              toV4: "",
+              fromV6: "",
+              toV6: "",
+              lane: "warp" as const,
+              ms: 0,
+              error: error instanceof Error ? error.message : String(error),
+            })),
+          ),
         ),
       InfiniteArm: ({ armed }) =>
         Effect.sync(() => {
           engine.setArmed(armed)
           return engine.snapshot()
         }),
-      InfiniteCheckLanes: () => Effect.tryPromise(() => engine.checkLanes()).pipe(Effect.orDie),
+      InfiniteCheckLanes: () =>
+        Effect.tryPromise(() => engine.checkLanes()).pipe(
+          Effect.catch(() => Effect.sync(() => engine.snapshot())),
+        ),
       InfiniteObserve: ({ line }) => Effect.sync(() => engine.observe(line)),
       // Vipercode ships pinned engines only: the update RPCs answer "nothing to do" and the
       // engine's GitHub-based check/replace path is gone.

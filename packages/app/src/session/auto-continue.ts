@@ -1,39 +1,50 @@
 import { createEffect, on, onCleanup } from "solid-js"
-import { uuid } from "@opencode/util/uuid"
-import { useData } from "@/runtime/server/current"
+import { SessionMessage } from "@opencode/schema/session-message"
+import { useServerSDK } from "@/runtime/server/client"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useWorkspaceLocation } from "@/workspaces/location"
+import { RECOVERY_ATTEMPT_MAX } from "@/egress"
 import type { SessionModel } from "./model"
+import {
+  beginRecovery,
+  clearRecovery,
+  finishRecovery,
+  updateRecovery,
+} from "./recovery-status"
 
 /**
  * Auto-continue.
  *
- * When a provider stops a turn on a usage limit, the session keeps going without a
- * click, on the model the user chose:
- *
- * 1. The limit is fed straight to the egress engine, which cycles a fresh identity and
- *    rotates a new WARP exit, restarts the sidecar on both, and publishes `lastRecovery`;
- *    the session sends its own `continue` once the engine reports it. The handshake is a
- *    timestamp: a recovery newer than a failure pays for that failure's resend.
- * 2. The engine's own log watcher is one more way the limit reaches it, never the only
- *    way: if no recovery lands inside the wait window, the session drives the recovery
- *    itself — it asks the engine for a rotation, waits for it to settle, and continues
- *    the turn on whatever exit is live. The provider, not the click, decides.
- * 3. If the provider refuses again after an auto-continue went out, the session feeds the
- *    engine the new refusal and keeps waiting for the next recovery — it never changes
- *    the model to get an answer.
- * 4. If the provider named a reset time, the session resumes by itself then too, even
- *    when nothing else worked.
+ * A usage limit is captured in the renderer and handed to WARP on the same event. The
+ * renderer starts its own bounded wait immediately, so a slow registration can never leave
+ * the session parked behind a dialog or a manual Continue step.
  */
-
-/** How long a failure waits for the engine's recovery before the session drives one. */
-const DRIVE_WAIT_MS = 25_000
-/** A running rotation holds the prompt up to this long before the session sends anyway. */
-const ROTATION_WAIT_ROUNDS = 40
-const ROTATION_WAIT_MS = 500
+const ROTATION_WAIT_MS = 400
+/**
+ * How long a resume may wait for the engine to publish a rotation.
+ *
+ * The old clock ran to `rotateTimeoutMs + 30s` and broke only on a recovery timestamp, which
+ * a held exit never stamps: a refused rotation left the session parked on "rotating" for the
+ * whole grace period and then sent anyway. The wait now watches the rotation history, which
+ * every attempt writes, held or clean, and gives up five seconds after the engine's own
+ * rotation budget.
+ */
+const ROTATION_GRACE_MS = 5_000
+/** Ceiling for a scheduled resume; a daily reset is about eight hours away. */
+const RESUME_CEILING_MS = 24 * 3_600_000
+/** How long the chain rests once its attempts are spent before it re-arms. */
+const RETRY_LATER_MS = 5 * 60_000
+/**
+ * Retry cadence measured from the logs: the free window opens on its own clock, not on a
+ * bounce, so most failures are answered faster by resending than by rebuilding the tunnel.
+ * Three cheap resends per rotation turned a twenty-rotation hunt into four.
+ */
+const RETRY_QUICK_MS = 1_200
+const ROTATE_EVERY = 4
+const LIMIT_TYPE = /^provider\..*-limit$/
 
 export function createAutoContinue(session: SessionModel) {
-  const data = useData()
+  const server = useServerSDK()
   const platform = usePlatform()
   const location = useWorkspaceLocation()
 
@@ -41,129 +52,168 @@ export function createAutoContinue(session: SessionModel) {
   const waiting = new Map<string, number>()
   /** sessionID -> recovery timestamp already consumed, so one recovery sends once. */
   const paid = new Map<string, number>()
-  /** sessionID -> auto-continues already sent; a repeat failure feeds the engine again. */
-  const sent = new Map<string, number>()
   /** sessionID -> reset-time timer, for limits nothing could clear before the reset. */
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
-  /** sessionID -> fallback drive, armed the moment the failure lands. */
-  const drives = new Map<string, ReturnType<typeof setTimeout>>()
+  /** sessionID -> one active rotation drive. */
+  const driving = new Set<string>()
+  /** sessionID -> failures since the last tunnel rebuild. */
+  const sinceRotate = new Map<string, number>()
+  /** sessionID -> auto-continues sent in this failure chain; capped at fifteen. */
+  const attempts = new Map<string, number>()
 
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-  const phase = () => platform.egress?.state()?.phase
   const recovery = () => platform.egress?.state()?.lastRecovery
+  /** The last rotation attempt, held or clean; every rotation writes one. */
+  const rotatedAt = () => platform.egress?.state()?.history?.[0]?.at ?? 0
 
-  const waitRotation = (sessionID: string, rounds = 0) => {
-    if (!waiting.has(sessionID)) return
-    // The engine may still be holding the exit together; hold the prompt with it, then
-    // send anyway — the server reconnects on its own.
-    if (phase() === "rotating" && rounds < ROTATION_WAIT_ROUNDS) {
-      setTimeout(() => waitRotation(sessionID, rounds + 1), ROTATION_WAIT_MS)
-      return
-    }
-    send(sessionID)
+  const settle = (sessionID: string) => {
+    finishRecovery(sessionID)
+    const clear = setTimeout(() => clearRecovery(sessionID), 15_000)
+    clear.unref?.()
   }
 
   const send = (sessionID: string) => {
     if (!waiting.has(sessionID)) return
+
     paid.set(sessionID, Date.now())
     waiting.delete(sessionID)
-    sent.set(sessionID, (sent.get(sessionID) ?? 0) + 1)
-    void data.session
-      .prompt({ id: uuid(), sessionID, text: "continue", resume: true, delivery: "steer" })
-      .catch(() => undefined)
+    driving.delete(sessionID)
+
+    const used = attempts.get(sessionID) ?? 0
+    if (used >= RECOVERY_ATTEMPT_MAX) {
+      // The chain is spent, but the allowance on the free lane returns on a rolling clock and
+      // can open again inside the session. Park for a few minutes and re-arm the chain instead
+      // of ending the recovery on the spot.
+      waiting.set(sessionID, Date.now())
+      updateRecovery(sessionID, "waiting")
+      const previous = timers.get(sessionID)
+      if (previous) clearTimeout(previous)
+      const timer = setTimeout(() => {
+        timers.delete(sessionID)
+        attempts.delete(sessionID)
+        sinceRotate.delete(sessionID)
+        if (waiting.has(sessionID)) send(sessionID)
+      }, RETRY_LATER_MS)
+      timers.set(sessionID, timer)
+      return
+    }
+    attempts.set(sessionID, used + 1)
+    settle(sessionID)
+
+    // A synthetic steer resumes the turn inside the current message. No prompt row,
+    // no dialog, no additional user message in the transcript. The id must be a durable
+    // message id; a bare uuid fails schema validation and silently drops the resume.
+    // A turn that failed before it wrote an answer leaves the model without a task to
+    // continue: the resume has to carry the request itself, not the word "continue".
+    const pending = session.history.visibleUserMessages?.()
+    const last = pending?.at(-1)
+    const text =
+      (session.history.messages?.() ?? []).some((item) => item.type === "assistant") || !last?.text
+        ? "continue"
+        : last.text.slice(0, 2_000)
+    const id = SessionMessage.ID.create()
+    const admission = () =>
+      server.api.session.synthetic({ id, sessionID, text, resume: true, delivery: "steer" })
+    const done = () => settle(sessionID)
+    void admission().then(done, () => void admission().then(done, done))
   }
 
   /**
-   * The fallback: the engine's recovery never published inside the wait window, so the
-   * session asks for the rotation itself and continues on the exit it produced. A
-   * rotation already running is joined, not double-spun.
+   * Hold the waiter until the engine publishes a WARP exit the provider accepted. A failed
+   * registration must not send the original prompt into the same limit; only the rotation
+   * deadline (or a provider reset time) releases it without that signal.
    */
-  const drive = (sessionID: string, failedAt: number) => {
-    if (!waiting.has(sessionID)) return
-    const state = platform.egress
-    if (!state) return
+  const waitRotation = async (sessionID: string, failedAt: number) => {
+    const timeout = platform.egress?.settings()?.rotateTimeoutMs ?? 120_000
+    const deadline = failedAt + timeout + ROTATION_GRACE_MS
 
-    void (async () => {
-      let rounds = 0
-      while (phase() === "rotating" && rounds < ROTATION_WAIT_ROUNDS) {
-        await sleep(ROTATION_WAIT_MS)
-        rounds += 1
-      }
-      if (!waiting.has(sessionID)) return
+    while (Date.now() < deadline) {
+      if (waiting.get(sessionID) !== failedAt) return
+
+      // An attempt is enough: the sidecar already restarted on the new exit, and a held one
+      // is still a fresh address the app has not tried.
+      if (rotatedAt() > failedAt) break
 
       const landed = recovery()
-      if (landed && landed.at > failedAt && (paid.get(sessionID) ?? 0) < landed.at) {
-        waitRotation(sessionID)
-        return
-      }
+      if (landed && landed.at > failedAt && (paid.get(sessionID) ?? 0) < landed.at) break
 
-      await state.rotate(undefined).catch(() => undefined)
-      waitRotation(sessionID)
-    })()
+      await sleep(ROTATION_WAIT_MS)
+    }
+    send(sessionID)
   }
 
-  /** Arm the fallback drive for a fresh failure. One drive per session at a time. */
-  const armDrive = (sessionID: string, failedAt: number) => {
-    if (drives.has(sessionID)) return
-    const timer = setTimeout(() => {
-      drives.delete(sessionID)
-      drive(sessionID, failedAt)
-    }, DRIVE_WAIT_MS)
-    drives.set(sessionID, timer)
+  /**
+   * Hand the limit to WARP as a recovery, while the renderer's own clock runs. rotate()
+   * joins any rotation already in flight instead of spending a second registration.
+   */
+  const drive = async (sessionID: string, failedAt: number) => {
+    if (driving.has(sessionID) || waiting.get(sessionID) !== failedAt) return
+    driving.add(sessionID)
+
+    // The refusal from this lane is answered by the window opening, not by the address, so the
+    // tunnel is rebuilt once every few failures and the rest are plain resends on the exit the
+    // app already holds. Each rebuild costs four seconds and a registration; each resend costs
+    // one request.
+    const rounds = (sinceRotate.get(sessionID) ?? 0) + 1
+    sinceRotate.set(sessionID, rounds)
+    if (rounds % ROTATE_EVERY !== 0) {
+      updateRecovery(sessionID, "waiting")
+      await sleep(RETRY_QUICK_MS)
+      if (waiting.get(sessionID) === failedAt) send(sessionID)
+      return
+    }
+
+    updateRecovery(sessionID, "rotating")
+    void platform.egress?.rotate("warp", true, sessionID).catch(() => undefined)
+    await waitRotation(sessionID, failedAt)
   }
 
   onCleanup(
     location().event.on("session.step.failed", (event) => {
       const type = event.data.error.type
-      if (type !== "provider.free-limit" && type !== "provider.go-limit") return
+      if (!LIMIT_TYPE.test(type)) return
       const sessionID = event.data.sessionID
+      const retryAfter = event.data.error.retryAfterMs
       waiting.set(sessionID, event.created)
 
-      // The limit reaches the engine here, not only through the sidecar log it tails:
-      // the renderer saw the refusal as an event, so it hands the engine the same words
-      // and lets the engine arm its cycle — identity, exit, restart, recovery.
-      const line = event.data.error.message
-      if (line) platform.egress?.observe(line)
+      const previousTimer = timers.get(sessionID)
+      if (previousTimer) clearTimeout(previousTimer)
+      timers.delete(sessionID)
 
-      armDrive(sessionID, event.created)
+      const detail = event.data.error.message || type
+      const provider = type === "provider.free-limit" || /deepseek|FreeUsageLimitError/i.test(detail) ? "DeepSeek free limit" : type
+      beginRecovery(
+        sessionID,
+        `${provider}: ${detail}`,
+        retryAfter !== undefined && retryAfter > 0 ? event.created + retryAfter : undefined,
+      )
 
-      // The provider names the reset; if nothing clears the limit before it, the
-      // session still resumes by itself when the allowance returns.
-      const retryAfter = event.data.error.retryAfterMs
-      if (retryAfter === undefined || timers.has(sessionID) || retryAfter <= 0 || retryAfter > 6 * 3_600_000)
-        return
+      platform.egress?.observe(type + " " + detail)
+      void drive(sessionID, event.created)
 
+      if (retryAfter === undefined || retryAfter <= 0 || retryAfter > RESUME_CEILING_MS) return
       const timer = setTimeout(() => {
         timers.delete(sessionID)
-        if (waiting.has(sessionID)) {
-          drives.delete(sessionID)
-          send(sessionID)
-        }
-      }, retryAfter + 30_000)
+        attempts.delete(sessionID)
+        if (waiting.has(sessionID)) send(sessionID)
+      }, retryAfter + 15_000)
       timers.set(sessionID, timer)
     }),
   )
 
-  // A newer recovery pays the oldest waiter. The session may have been switched away and
-  // back while the patch ran; the event history keeps only the latest, so this
-  // re-subscribes nothing and simply answers the current snapshot.
+  // A newer recovery pays the oldest waiter, wherever the event history last looked.
   createEffect(
     on(
       () => platform.egress?.state()?.lastRecovery,
-      (recovery) => {
-        if (!recovery) return
+      (landed) => {
+        if (!landed) return
 
         for (const [sessionID, failedAt] of [...waiting]) {
-          if (recovery.at <= failedAt) continue
-          if ((paid.get(sessionID) ?? 0) >= recovery.at) continue
-
-          const drive = drives.get(sessionID)
-          if (drive) {
-            clearTimeout(drive)
-            drives.delete(sessionID)
-          }
-          waitRotation(sessionID)
+          if (landed.at <= failedAt) continue
+          if ((paid.get(sessionID) ?? 0) >= landed.at) continue
+          updateRecovery(sessionID, "waiting", landed.reason)
+          void waitRotation(sessionID, failedAt)
         }
       },
     ),
@@ -172,7 +222,5 @@ export function createAutoContinue(session: SessionModel) {
   onCleanup(() => {
     for (const timer of timers.values()) clearTimeout(timer)
     timers.clear()
-    for (const timer of drives.values()) clearTimeout(timer)
-    drives.clear()
   })
 }

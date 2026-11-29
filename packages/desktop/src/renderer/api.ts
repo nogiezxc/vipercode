@@ -97,7 +97,8 @@ export const api: ElectronAPI = {
   infiniteState: () => invoke("InfiniteGetState").then(mutable),
   infiniteSettings: () => invoke("InfiniteGetSettings").then(mutable),
   infiniteSetLane: (lane: InfiniteLane) => invoke("InfiniteSetLane", { lane }).then(() => undefined),
-  infiniteRotate: (lane?: InfiniteLane) => invoke("InfiniteRotate", { lane }),
+  infiniteRotate: (lane?: InfiniteLane, recovery = false, sessionID = "") =>
+    invoke("InfiniteRotate", { lane, recovery, sessionID }),
   infiniteArm: (armed: boolean) => invoke("InfiniteArm", { armed }).then(() => undefined),
   infiniteCheckLanes: () => invoke("InfiniteCheckLanes").then(mutable),
   infiniteSetSettings: (next: InfiniteSettings) => invoke("InfiniteSetSettings", { settings: next }).then(() => undefined),

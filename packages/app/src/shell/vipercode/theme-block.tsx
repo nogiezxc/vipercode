@@ -11,9 +11,11 @@ const schemes = [
 ] as const
 
 /**
- * The theme engine in one row: the active theme's name, a swatch strip that changes it on
- * click, and the three color schemes. The full catalogue stays one click away so the strip
- * can stay short enough to read.
+ * The theme engine in one row: the active theme's name and its three color schemes.
+ *
+ * One theme ships, so there is no catalogue to strip down to swatches: a single dot would be
+ * a button that cannot change anything, and the accent it painted was the last colour on an
+ * otherwise neutral surface. The name sits in the header instead.
  */
 export function VipercodeTheme() {
   const theme = useTheme()
@@ -21,19 +23,6 @@ export function VipercodeTheme() {
   const language = useLanguage()
 
   onMount(() => void theme.loadThemes())
-
-  // A theme may describe itself with a palette or with seed colors; either gives the strip
-  // one honest color to paint.
-  const swatch = (id: string) => {
-    const variant = theme.themes()[id]?.dark
-
-    if (!variant) return "var(--v2-grey-500)"
-
-    const palette = "palette" in variant ? variant.palette : undefined
-    const seeds = "seeds" in variant ? variant.seeds : undefined
-
-    return palette?.primary ?? seeds?.primary ?? "var(--v2-grey-500)"
-  }
 
   return (
     <section data-slot="vipercode-theme">
@@ -56,24 +45,6 @@ export function VipercodeTheme() {
           <Icon name="settings-gear" />
         </button>
       </header>
-
-      <div data-slot="vipercode-swatches" role="listbox" aria-label={language.t("shell.theme.title")}>
-        <For each={theme.ids()}>
-          {(id) => (
-            <button
-              type="button"
-              data-slot="vipercode-swatch"
-              data-active={id === theme.themeId() ? "" : undefined}
-              role="option"
-              aria-selected={id === theme.themeId()}
-              aria-label={theme.name(id)}
-              title={theme.name(id)}
-              style={{ "--vipercode-swatch": swatch(id) }}
-              onClick={() => theme.setTheme(id)}
-            />
-          )}
-        </For>
-      </div>
 
       <div data-slot="vipercode-schemes" role="group" aria-label={language.t("shell.theme.scheme")}>
         <For each={schemes}>
