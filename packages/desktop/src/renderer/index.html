@@ -63,16 +63,14 @@
         background: var(--text-text-base, #dededa);
         animation: vipercode-splash-run 1.15s cubic-bezier(0.65, 0, 0.35, 1) infinite;
       }
+      /* Only opacity: the startup overlay paints the same mark the splash paints, and a
+         translate here would slide it a few pixels during the hand-off. */
       #root {
         opacity: 0;
-        transform: translateY(5px);
-        transition:
-          opacity 320ms ease,
-          transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+        transition: opacity 320ms ease;
       }
       #root[data-entered] {
         opacity: 1;
-        transform: none;
       }
       @keyframes vipercode-splash-in {
         from {

@@ -819,11 +819,12 @@
 /* The user turn is a command, not a chat bubble: one hairline chip, right aligned,
    with the prompt in body text and no avatar. */
 
+/* The bubble is drawn once, by the text part. The wrapper carries layout only: giving it its
+   own border and fill produced the double box the old shell showed around every prompt. */
 [data-slot="user-message-body"] {
-  border: 1px solid var(--v2-border-border-muted);
-  border-radius: var(--owl-radius-control);
-  background: var(--v2-background-bg-layer-01);
-  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  padding: 0;
 }
 
 [data-slot="user-message-text"] {

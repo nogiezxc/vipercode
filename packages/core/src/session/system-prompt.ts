@@ -1,6 +1,10 @@
 export * as SessionSystemPrompt from "./system-prompt.js"
 
 import PROMPT from "./runner/prompt/system.txt"
+import CAPABILITIES from "./runner/prompt/capabilities.txt"
+
+/** Delegation, planning and verification: one addendum appended to every session prompt. */
+export const capabilities = CAPABILITIES.trim()
 
 export function make(tools: string[]) {
   return render(PROMPT, tools)

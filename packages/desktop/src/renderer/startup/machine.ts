@@ -435,19 +435,7 @@ export function selectOverlayFading(state: StartupState) {
   return state.status === "fading"
 }
 
-export function selectFirstLaunchSplash(state: StartupState) {
-  if (state.status !== "booting" && state.status !== "hydrating" && state.status !== "fading") return false
-
-  return state.firstLaunch === true && state.initialUrl === "/"
-}
-
-export function selectSplashDeep(state: StartupState) {
-  if (state.status !== "booting" && state.status !== "hydrating" && state.status !== "fading") return false
-
-  return state.route.type === "draft"
-}
-
-/** The first-launch wordmark waits for a visible, focused window before it draws. */
+/** The first-launch hold starts once the window is visible and focused. */
 export function selectDrawingPaused(state: StartupState) {
   return (state.status === "booting" || state.status === "hydrating") && state.drawing === "pending"
 }

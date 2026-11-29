@@ -1,94 +1,10 @@
-/* Tailwind's pulse drops the mark to half opacity; on a near-black canvas that
-   reads as a smudge, so the splash breathes between 1 and 0.78 instead. */
-[data-component="startup-splash"] [data-component="logo-owl-splash"] {
-  animation: owl-splash-breathe 2400ms ease-in-out infinite;
-}
-
-@keyframes owl-splash-breathe {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.78;
-    transform: scale(0.985);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-component="startup-splash"] [data-component="logo-owl-splash"] {
-    animation: none;
-  }
-}
-
-[data-component="first-launch-splash"] .first-launch-brand {
+/* The startup overlay paints the same mark the HTML shell painted, so the swap is invisible.
+   The mark, word and running line live in the renderer's index.html so they exist before any
+   module loads; this file only fills the overlay while startup is still resolving. */
+[data-component="startup-splash"] {
   position: absolute;
-  inset-inline: 0;
-  top: 25.375%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 20px;
-}
-
-[data-component="first-launch-splash"] .first-launch-brand-word {
-  display: block;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: clamp(2.25rem, 7.2vw, 5.25rem);
-  font-weight: 200;
-  line-height: 1;
-  letter-spacing: 0.22em;
-  text-indent: 0.22em;
-  white-space: nowrap;
-  color: transparent;
-  -webkit-text-stroke: 1px rgba(255, 255, 255, 0.34);
-}
-
-[data-component="first-launch-splash"] .first-launch-brand-rule {
-  display: block;
-  width: min(46vw, 340px);
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(139, 99, 255, 0.65), transparent);
-  transform-origin: center;
-}
-
-[data-component="first-launch-splash"][data-drawing="running"] .first-launch-brand-word {
-  animation: first-launch-wordmark-draw 900ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
-}
-
-[data-component="first-launch-splash"][data-drawing="running"] .first-launch-brand-rule {
-  animation: first-launch-rule-draw 900ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
-}
-
-@keyframes first-launch-wordmark-draw {
-  from {
-    clip-path: inset(-20% 100% -20% 0);
-    opacity: 0.5;
-  }
-  to {
-    clip-path: inset(-20% 0 -20% 0);
-    opacity: 1;
-  }
-}
-
-@keyframes first-launch-rule-draw {
-  from {
-    transform: scaleX(0);
-    opacity: 0;
-  }
-  to {
-    transform: scaleX(1);
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-component="first-launch-splash"] .first-launch-brand-word,
-  [data-component="first-launch-splash"] .first-launch-brand-rule {
-    animation: none;
-    clip-path: none;
-    transform: none;
-    opacity: 1;
-  }
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--background-base, #242424);
 }

@@ -1,4 +1,4 @@
-import { createSignal, Show, startTransition, Suspense, type ParentProps } from "solid-js"
+import { createEffect, createSignal, Show, startTransition, Suspense, type ParentProps } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Titlebar } from "@/shell/titlebar/titlebar"
@@ -42,6 +42,20 @@ export default function Layout(props: ParentProps) {
 
   const [queueOpen, setQueueOpen] = createSignal(true)
   const [inspectorOpen, setInspectorOpen] = createSignal(true)
+
+  // The custom shell hides the titlebar tab strip, which is the only surface that used to
+  // write the tab info store. Without this, a renamed session keeps its first title (or "Untitled")
+  // in the sidebar and the inspector for the rest of the window's life. One effect mirrors
+  // every live session title into the persisted tab info, and the write itself is a no-op
+  // when nothing changed.
+  createEffect(() => {
+    for (const tab of tabs.store) {
+      if (tab.type !== "session") continue
+      const session = global.serverCtx(tab.server)?.data.session.get(tab.sessionId)
+      if (!session) continue
+      tabs.rememberSessionInfo(tab, session, false)
+    }
+  })
 
   const bottomTitlebar = () => mobile() && preferences.general.mobileTitlebarPosition() === "bottom"
 

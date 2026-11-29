@@ -1,14 +1,16 @@
-import { OwlSplash } from "@opencode/ui/logo"
-import type { Platform } from "@opencode/app/desktop"
-import { onCleanup, onMount, Show } from "solid-js"
+import { onCleanup, onMount } from "solid-js"
 import "./splash.css"
 
 const FIRST_LAUNCH_DRAW_MS = 900
 
+/**
+ * The one startup surface.
+ *
+ * The renderer's HTML shell paints the same wordmark before this component exists, so the
+ * hand-off between the two is invisible: same mark, same corner, same running line. The old
+ * owl and the outlined first-launch variant were two extra screens for the same wait.
+ */
 export function LoadingSplash(props: {
-  deep: boolean
-  firstLaunch: boolean
-  platform: Platform
   drawingPaused: boolean
   onDrawStart: () => void
   onDrawEnd: () => void
@@ -30,54 +32,12 @@ export function LoadingSplash(props: {
     onCleanup(() => window.clearTimeout(timer))
   })
 
-  const titlebarHeight = () => {
-    const zoom = props.platform.webviewZoom?.() ?? 1
-
-    if (props.platform.os === "macos") return `max(36px, ${36 / zoom}px)`
-
-    if (props.platform.os === "windows")
-      return `max(36px, env(titlebar-area-height, ${44 / Math.min(Math.max(zoom, 0.25), 1)}px))`
-
-    return "36px"
-  }
-
   return (
-    <Show
-      when={props.firstLaunch}
-      fallback={
-        <div
-          data-component="startup-splash"
-          class="h-dvh w-screen flex flex-col items-center justify-center"
-          classList={{
-            "bg-v2-background-bg-deep": props.deep,
-            "bg-v2-background-bg-base": !props.deep,
-          }}
-          style={{ "background-color": "var(--oc-boot-bg, #0b0a10)" }}
-        >
-          <OwlSplash class="w-28 h-28" />
-        </div>
-      }
-    >
-      <div
-        data-component="first-launch-splash"
-        data-drawing={props.drawingPaused ? "pending" : "running"}
-        aria-hidden="true"
-        class="h-dvh w-screen bg-v2-background-bg-base"
-        style={{
-          "background-color": "var(--oc-boot-bg, #0b0a10)",
-          // Match the default session's titlebar, panel insets, and wordmark position.
-          "padding-block-start": `calc(${titlebarHeight()} + ${props.platform.os === "windows" ? 1 : 8}px)`,
-          "padding-block-end": "8px",
-          "padding-inline": "32px",
-        }}
-      >
-        <div class="relative size-full">
-          <div class="first-launch-brand">
-            <span class="first-launch-brand-word">Vipercode</span>
-            <span class="first-launch-brand-rule" />
-          </div>
-        </div>
+    <div data-component="startup-splash">
+      <div class="vipercode-splash-mark">
+        <span class="vipercode-splash-word">VIPERCODE</span>
+        <span class="vipercode-splash-line" />
       </div>
-    </Show>
+    </div>
   )
 }

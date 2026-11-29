@@ -29,12 +29,10 @@ import {
   createStartupState,
   selectDrawingPaused,
   selectFirstLaunch,
-  selectFirstLaunchSplash,
   selectInterfaceMounted,
   selectOverlayFading,
   selectOverlayMounted,
   selectSidecar,
-  selectSplashDeep,
   selectStartupFailure,
   selectStartupLocale,
   selectStartupRevealed,
@@ -159,9 +157,6 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
             }}
           >
             <LoadingSplash
-              firstLaunch={selectFirstLaunchSplash(startup.state())}
-              deep={selectSplashDeep(startup.state())}
-              platform={platform}
               drawingPaused={selectDrawingPaused(startup.state())}
               onDrawStart={() => startup.dispatch({ type: "drawing.started" })}
               onDrawEnd={() => startup.dispatch({ type: "drawing.ended" })}

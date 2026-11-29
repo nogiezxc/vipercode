@@ -8,6 +8,8 @@ import { usePlatform, type UpdateStatus } from "@/runtime/platform/platform"
 import "./updates.css"
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
+// One system notification per release per app run, however many times the state is re-read.
+const announced = new Set<string>()
 
 const label = (status: UpdateStatus | undefined) => {
   if (!status) return "updates"
@@ -76,9 +78,11 @@ export function UpdateButton() {
     })
   })
 
+  // The caption row is not a status bar: it stays empty unless the user has something to do.
+  // A check in flight, a build that is already current, and an unsupported feed all pass silently.
   const visible = createMemo(() => {
     const current = status()
-    return Boolean(current) && current!.state !== "unsupported"
+    return current?.state === "available" || current?.state === "downloading" || current?.state === "ready"
   })
 
   const open = () => {
@@ -87,6 +91,20 @@ export function UpdateButton() {
 
     void dialog.show(() => <UpdatePanel status={status()} onChange={setStatus} />)
   }
+
+  createEffect(() => {
+    const current = status()
+    if (current?.state !== "available" || !current.version) return
+    if (announced.has(current.version)) return
+    announced.add(current.version)
+    void platform
+      .notify(
+        `Vipercode ${current.version} is available`,
+        "Open Vipercode to download and install the update.",
+        () => open(),
+      )
+      .catch(() => undefined)
+  })
 
   const tone = createMemo(() => {
     const current = status()
