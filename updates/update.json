@@ -4,27 +4,27 @@
   "channel": "latest",
   "version": "2.2.18",
   "tag": "v2.2.18",
-  "publishedAt": "2026-11-29T16:44:20.215Z",
+  "publishedAt": "2026-11-29T16:56:31.834Z",
   "repo": "nogiezxc/vipercode",
   "platform": "win32-x64",
   "notes": "## 2.2.18\n\n- A broad task can be handed to an isolated subagent: the main chat keeps only the final answer, so long recon no longer fills the window.\n- Before a multi-file change the assistant writes a short plan in the reply, and an edited or commented plan becomes the spec it follows.\n- The assistant now builds, typechecks, or tests its own change and fixes the failure before it reports back.\n- The update pill stays hidden on the latest build; when a release is waiting it shows the version and raises one notification.\n- Session titles stay live after a rename in the sidebar and inspector, instead of falling back to \"Untitled session\".\n- User messages are one bubble sized to the chat, and the app opens with a single splash instead of three in sequence.\n- Light mode uses softer greys and no pure-white panels, with the same contrast in every surface.",
   "installer": {
     "name": "Vipercode-Setup-2.2.18.exe",
-    "size": 214769526,
-    "sha256": "d9f72d4ce5ff40cbd57e2f69ef30df32b3e25c3440c65c8b400ebb5681ee41f4",
-    "sha512": "g02riL3MI260RUkwnWQaaqv8SnkJ92L/aqMpx86JozWR5EJshhrgVwDrFgTDyBfWwsjXng9Rp92jCBpmxfseKw==",
+    "size": 214768383,
+    "sha256": "b78ac9e7fa5951596c3a39e2713ef5dcf472247744d835895f02bd33254dd967",
+    "sha512": "Sy+LxFGOsQqcJPwGipwDm7elyV0oAUuLvRZ51W0Rs9vxIhpt0rOpCPsPDoO1jj8uKJf5tg+IkmJ6jquMZK/75g==",
     "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.18/Vipercode-Setup-2.2.18.exe"
   },
   "blockmap": {
     "name": "Vipercode-Setup-2.2.18.exe.blockmap",
-    "size": 225961,
-    "sha256": "0ae871bcc200c9b54ca94fcf8693cc116e7e49467a9a940e1abdfab2b723dc54",
-    "sha512": "8bKReRlZynpUDLOQpsX70d0yVqIZjA4xpwz4AhPSn7qfv9X44TMZqi+I67CJieFpwlKFroF9+OKlCMqpuv6BJw==",
+    "size": 225772,
+    "sha256": "1e7a02e7d7ad6c1fad36d2e61909dadff14d78c4b7ad9906ae4aadd7a7e631fd",
+    "sha512": "mWEqxm3q/3y1LScZNdfkClI1+7AtADjvuKEEvmBBfxV+tAph3JL6YKvbDS5b647onGdHEZecq9Qmky5N+OwKIA==",
     "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.18/Vipercode-Setup-2.2.18.exe.blockmap"
   },
   "feed": {
     "file": "latest.yml",
-    "sha512": "g02riL3MI260RUkwnWQaaqv8SnkJ92L/aqMpx86JozWR5EJshhrgVwDrFgTDyBfWwsjXng9Rp92jCBpmxfseKw==",
+    "sha512": "Sy+LxFGOsQqcJPwGipwDm7elyV0oAUuLvRZ51W0Rs9vxIhpt0rOpCPsPDoO1jj8uKJf5tg+IkmJ6jquMZK/75g==",
     "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.18/latest.yml"
   },
   "verify": {
