@@ -29,16 +29,19 @@ export function ComposerEditorDictation(props: { controller: ComposerEditorModel
 
   onMount(() => {
     const speech = platform.speech
+
     if (!speech) return
 
     const stop = speech.onChange((event) => {
       if (event.error) {
         setError(event.error)
         setListening(false)
+
         return
       }
 
       if (event.listening !== undefined) setListening(event.listening)
+
       if (event.text) replaceInterim(event.text, event.final === true)
     })
 
@@ -47,6 +50,7 @@ export function ComposerEditorDictation(props: { controller: ComposerEditorModel
 
   const start = () => {
     const speech = platform.speech
+
     if (!speech) return
     setError(undefined)
     setListening(true)
@@ -59,6 +63,7 @@ export function ComposerEditorDictation(props: { controller: ComposerEditorModel
 
   const stop = () => {
     const speech = platform.speech
+
     if (!speech) return
     setListening(false)
     void speech.stop().catch(() => undefined)
@@ -67,9 +72,11 @@ export function ComposerEditorDictation(props: { controller: ComposerEditorModel
 
   const down = (event: PointerEvent) => {
     event.preventDefault()
+
     if (listening()) {
       // A second tap ends the run without inserting anything else.
       stopOnLift = true
+
       return
     }
 
@@ -83,6 +90,7 @@ export function ComposerEditorDictation(props: { controller: ComposerEditorModel
     if (stopOnLift) {
       stopOnLift = false
       stop()
+
       return
     }
 
