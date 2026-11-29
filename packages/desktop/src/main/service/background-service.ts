@@ -1,4 +1,5 @@
 import { app } from "electron"
+import { readFileSync, rmSync } from "node:fs"
 import type { Endpoint } from "@opencode/client/service"
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SidecarChanged } from "../../shared/ipc-rpc/events"
@@ -113,6 +114,10 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
 
   const ready = yield* adopt(setup, service, false)
 
+  // A quit closes the window and now the engine too. Without this the sidecar stays resident after the
+  // app is gone: the next launch adopts a process the user never started, and the port stays held.
+  stopOnQuit(setup.file ?? setup.client.fallback())
+
   // A downloaded engine becomes permanent only after the sidecar it started actually answered. A
   // launch that never reaches here leaves the record at `attempting`, and the next launch reverts.
   if (app.isPackaged && EngineUpdate.confirmBoot(app.getPath("userData"), setup.cli.version))
@@ -147,6 +152,29 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
 
   return ready.credentials
 })
+
+let quitCleanupInstalled = false
+
+/** Terminate the registered sidecar and drop its registry before the process exits. */
+function stopOnQuit(file: string) {
+  if (quitCleanupInstalled) return
+  quitCleanupInstalled = true
+
+  app.once("will-quit", () => {
+    try {
+      const info = JSON.parse(readFileSync(file, "utf8")) as { pid?: number }
+      if (typeof info.pid === "number" && info.pid > 0) process.kill(info.pid)
+    } catch {
+      // No registration or an unreadable one: nothing of ours is running.
+    }
+
+    try {
+      rmSync(file, { force: true })
+    } catch {
+      // A locked registry is cleared on the next launch by the stale-owner check.
+    }
+  })
+}
 
 const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: BackgroundServiceMachine.ConnectMode) {
   yield* Effect.logInfo("starting v2 background service")

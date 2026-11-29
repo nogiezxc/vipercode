@@ -123,12 +123,18 @@
         const root = document.getElementById("root")
         if (!splash || !root) return
         let done = false
+        const started = performance.now()
         const settle = () => {
           if (done) return
           done = true
-          splash.dataset.done = ""
-          root.dataset.entered = ""
-          setTimeout(() => splash.remove(), 360)
+          // Keep the mark on screen long enough to read: a fast hydration would otherwise flash it
+          // for one frame and the opening reads as a blank window.
+          const hold = Math.max(0, 700 - (performance.now() - started))
+          setTimeout(() => {
+            splash.dataset.done = ""
+            root.dataset.entered = ""
+            setTimeout(() => splash.remove(), 360)
+          }, hold)
         }
         new MutationObserver((_, observer) => {
           if (!root.childElementCount) return

@@ -1,0 +1,52 @@
+$ bun run script/build.ts --single --baseline --skip-web-ui
+opencode script {
+  "channel": "dev",
+  "version": "0.0.0-dev-202611291227",
+  "preview": true,
+  "team": [
+    "adamdotdevin",
+    "arvsrn",
+    "Brendonovich",
+    "fwang",
+    "Hona",
+    "iamdavidhill",
+    "jayair",
+    "jlongster",
+    "kitlangton",
+    "kommander",
+    "ludvigrask",
+    "MrMushrooooom",
+    "neriousy",
+    "nexxeln",
+    "R44VC0RP",
+    "rekram1-node",
+    "thdxr",
+    "simonklee",
+    "Slickstef11",
+    "usrnk1",
+    "vimtor",
+    "StarpTech",
+    "actions-user",
+    "opencode",
+    "opencode-agent[bot]"
+  ]
+}
+bun add v1.4.4 (38afee6c8)
+Resolving dependencies
+Resolved, downloaded and extracted [19]
+warn: patches/@standard-community%2Fstandard-openapi@0.2.9.patch no longer applies (@standard-community/standard-openapi is no longer installed)
+warn: patches/@ai-sdk%2Fmistral@3.0.51.patch no longer applies (@ai-sdk/mistral is no longer installed)
+warn: patches/gcp-metadata@8.1.2.patch no longer applies (gcp-metadata is now 8.1.4)
+warn: patches/@ai-sdk%2Fgoogle@3.0.73.patch no longer applies (@ai-sdk/google is no longer installed)
+
+$ bun run --cwd packages/core fix-node-pty
+$ bun run script/fix-node-pty.ts
+$ husky
+
+installed @opentui/core@0.8.1
+installed @opencode/pty@0.4.0 with binaries:
+ - opencode-pty
+
+[717.00ms] done
+building cli-windows-x64
+building cli-windows-x64-baseline

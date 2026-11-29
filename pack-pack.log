@@ -1,0 +1,19 @@
+$ bun run script/pack.ts
+  • electron-builder  version=26.15.7 os=10.0.19045
+  • loaded configuration  file=D:\VIPERCODE-STABLE\packages\desktop\electron-builder.config.ts
+  • packageManager not detected by file, falling back to environment detection  resolvedPackageManager=bun detected=D:\VIPERCODE-STABLE\packages\desktop
+  • detected workspace root for project using packageManager field  pm=bun config=bun@1.4.4 resolved=D:\VIPERCODE-STABLE projectDir=D:\VIPERCODE-STABLE\packages\desktop
+  • executing @electron/rebuild  electronVersion=44.9.1 arch=x64 buildFromSource=false workspaceRoot=D:\VIPERCODE-STABLE projectDir=./ appDir=./
+  • installing native dependencies  arch=x64
+  • completed installing native dependencies
+  • packaging       platform=win32 arch=x64 electron=44.9.1 appOutDir=dist\win-unpacked
+  • downloaded      label=electron progress=100%
+  • downloaded electron zip extracted successfully  output=D:\VIPERCODE-STABLE\packages\desktop\dist\win-unpacked
+  • searching for node modules  pm=bun searchDir=D:\VIPERCODE-STABLE\packages\desktop
+  • note: bun does not support any CLI for dependency tree extraction, utilizing file traversal collector instead
+  • using manual traversal of node_modules to build dependency tree
+  • updating asar integrity executable resource  executablePath=dist\win-unpacked\vipercode.exe
+  • signing with signtool.exe  path=dist\win-unpacked\resources\opencode-cli.exe
+  • signing with signtool.exe  path=dist\win-unpacked\vipercode.exe
+  • signing with signtool.exe  path=dist\win-unpacked\resources\app.asar.unpacked\node_modules\@lydell\node-pty-win32-x64\prebuilds\win32-x64\conpty\OpenConsole.exe
+SHA256SUMS.txt: 0 file(s) in D:\VIPERCODE-STABLE\dist\desktop

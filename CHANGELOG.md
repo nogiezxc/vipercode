@@ -2,6 +2,22 @@
 
 Release notes for OpenCode V2, newest first.
 
+## v2.2.17 — 2026-11-30
+
+### Highlights
+
+- **The window arrives instead of appearing.** A wordmark splash paints before the first frame, the shell fades in over it, and the native window ramps from transparent to opaque in 220 ms. Reduced-motion users get the same layout with no animation.
+- **Every launch opens on a fresh exit.** The saved WARP lane is re-proved for the first paint, then rotated to a new address in the background, so a new session never starts on the previous session's exit.
+- **Updates install without a wizard.** The updater runs the downloaded installer silently and relaunches on the new version; the app closes, the copy lands, the window comes back updated.
+- **Smaller download.** The release engine drops inline sourcemaps and the bundled web UI: the CLI falls from 291 MB to 235 MB, and the installer from 255 MB to 205 MB.
+
+### Fixes
+
+- The caption strip is one colour: the native control overlay uses the same deep surface as the renderer side instead of a transparent hole.
+- The composer no longer paints a red focus ring; focus is a neutral hairline.
+- Inspector cards keep one 10 px gap and a 12 px gutter, so Surface, Egress, Theme and the version foot no longer crowd each other.
+- The Routes sheet is a two-column grid with its own scrolling body: Now and WARP on top, Behaviour and History below, a real 20 px gutter at every edge, and the footer no longer scrolls away.
+
 ## v2.2.16 — 2026-11-29
 
 ### Highlights
