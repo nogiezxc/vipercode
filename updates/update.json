@@ -2,33 +2,33 @@
   "schema": 1,
   "app": "Vipercode",
   "channel": "latest",
-  "version": "2.2.17",
-  "tag": "v2.2.17",
-  "publishedAt": "2026-11-29T12:45:04.355Z",
+  "version": "2.2.18",
+  "tag": "v2.2.18",
+  "publishedAt": "2026-11-29T16:44:20.215Z",
   "repo": "nogiezxc/vipercode",
   "platform": "win32-x64",
-  "notes": "## 2.2.17\n\n- The app opens with a wordmark splash and a 220 ms window fade; reduced-motion keeps it static.\n- Every launch rotates to a fresh WARP exit after the first paint, so a new session never inherits the last address.\n- Updates install silently and relaunch on the new version: press update, the window closes, the copy lands, the window returns updated.\n- Smaller engine: release builds drop inline sourcemaps and the bundled web UI, taking the CLI from 291 MB to 235 MB and the installer from 255 MB to 205 MB.\n- One caption strip colour, no red composer focus ring, roomier inspector cards, and a two-column Routes sheet with its own scroll.",
+  "notes": "## 2.2.18\n\n- A broad task can be handed to an isolated subagent: the main chat keeps only the final answer, so long recon no longer fills the window.\n- Before a multi-file change the assistant writes a short plan in the reply, and an edited or commented plan becomes the spec it follows.\n- The assistant now builds, typechecks, or tests its own change and fixes the failure before it reports back.\n- The update pill stays hidden on the latest build; when a release is waiting it shows the version and raises one notification.\n- Session titles stay live after a rename in the sidebar and inspector, instead of falling back to \"Untitled session\".\n- User messages are one bubble sized to the chat, and the app opens with a single splash instead of three in sequence.\n- Light mode uses softer greys and no pure-white panels, with the same contrast in every surface.",
   "installer": {
-    "name": "Vipercode-Setup-2.2.17.exe",
-    "size": 214761045,
-    "sha256": "855b303439b74239b2330c3c0a79e63492c131ac9f7d91187f9c2351b36f9aa7",
-    "sha512": "LmaEYmTvvcppUBqaa3iNIPteJX+YQ5LSfx1gyXbI2rZRSl4yQAOM98HsuvuUa2ydmrO2qj4sQs287MPiso5BUg==",
-    "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.17/Vipercode-Setup-2.2.17.exe"
+    "name": "Vipercode-Setup-2.2.18.exe",
+    "size": 214769526,
+    "sha256": "d9f72d4ce5ff40cbd57e2f69ef30df32b3e25c3440c65c8b400ebb5681ee41f4",
+    "sha512": "g02riL3MI260RUkwnWQaaqv8SnkJ92L/aqMpx86JozWR5EJshhrgVwDrFgTDyBfWwsjXng9Rp92jCBpmxfseKw==",
+    "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.18/Vipercode-Setup-2.2.18.exe"
   },
   "blockmap": {
-    "name": "Vipercode-Setup-2.2.17.exe.blockmap",
-    "size": 225335,
-    "sha256": "529c6c2054c51f44b46cd5da6398b42dbaa9a202e3658831ffbf6be879dab1a4",
-    "sha512": "IzzJICzbSiLQ2tgfMmQyvgSiDvxX2Gee4txYce1hXEilJYcbBbar2lY6bQ8NSzpk8/72cHF3KceCIkFGDCcQ2A==",
-    "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.17/Vipercode-Setup-2.2.17.exe.blockmap"
+    "name": "Vipercode-Setup-2.2.18.exe.blockmap",
+    "size": 225961,
+    "sha256": "0ae871bcc200c9b54ca94fcf8693cc116e7e49467a9a940e1abdfab2b723dc54",
+    "sha512": "8bKReRlZynpUDLOQpsX70d0yVqIZjA4xpwz4AhPSn7qfv9X44TMZqi+I67CJieFpwlKFroF9+OKlCMqpuv6BJw==",
+    "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.18/Vipercode-Setup-2.2.18.exe.blockmap"
   },
   "feed": {
     "file": "latest.yml",
-    "sha512": "LmaEYmTvvcppUBqaa3iNIPteJX+YQ5LSfx1gyXbI2rZRSl4yQAOM98HsuvuUa2ydmrO2qj4sQs287MPiso5BUg==",
-    "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.17/latest.yml"
+    "sha512": "g02riL3MI260RUkwnWQaaqv8SnkJ92L/aqMpx86JozWR5EJshhrgVwDrFgTDyBfWwsjXng9Rp92jCBpmxfseKw==",
+    "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.18/latest.yml"
   },
   "verify": {
-    "sha256": "Get-FileHash .\\Vipercode-Setup-2.2.17.exe -Algorithm SHA256",
-    "sha512": "Get-FileHash .\\Vipercode-Setup-2.2.17.exe -Algorithm SHA512"
+    "sha256": "Get-FileHash .\\Vipercode-Setup-2.2.18.exe -Algorithm SHA256",
+    "sha512": "Get-FileHash .\\Vipercode-Setup-2.2.18.exe -Algorithm SHA512"
   }
 }
