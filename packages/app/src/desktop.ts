@@ -13,6 +13,8 @@ export {
   type FatalRendererErrorLog,
   type Platform,
   type PresetInfo,
+  type SpeechEvent,
+  type SpeechPlatform,
   type UpdatesPlatform,
   type UpdateStatus,
   type PresetPlatform,

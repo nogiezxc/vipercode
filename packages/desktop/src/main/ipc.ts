@@ -16,6 +16,7 @@ import { menuHandlers } from "./ipc-handlers/menu"
 import { presetHandlers } from "./ipc-handlers/presets"
 import { storageHandlers } from "./ipc-handlers/storage"
 import { updateHandlers } from "./ipc-handlers/updates"
+import { speechHandlers } from "./ipc-handlers/speech"
 import { windowHandlers } from "./ipc-handlers/window"
 import { IpcPortHandoff, IpcServerProtocolLive } from "./ipc-transport"
 import { ApplicationLifecycle } from "./lifecycle"
@@ -40,6 +41,7 @@ const handlers = Layer.mergeAll(
   infiniteHandlers,
   presetHandlers,
   updateHandlers,
+  speechHandlers,
 )
 
 export const layer = RpcServer.layer(DesktopRpcs, { disableFatalDefects: true }).pipe(

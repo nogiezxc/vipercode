@@ -86,6 +86,9 @@ type PlatformBase = {
   egress?: EgressPlatform
   updates?: UpdatesPlatform
 
+  /** Local dictation for the composer (desktop only). */
+  speech?: SpeechPlatform
+
   /** Provider presets read from the shipped presets.json — desktop only */
   presets?: PresetPlatform
 
@@ -214,6 +217,20 @@ export type UpdatesPlatform = {
   download(): Promise<UpdateStatus>
   install(): Promise<void>
   onChange(listener: (status: UpdateStatus) => void): () => void
+}
+
+export type SpeechEvent = {
+  text?: string
+  final?: boolean
+  listening?: boolean
+  error?: string
+}
+
+/** The OS recogniser, exposed as a press-to-talk stream. Audio stays on the machine. */
+export type SpeechPlatform = {
+  start(): Promise<void>
+  stop(): Promise<void>
+  onChange(listener: (event: SpeechEvent) => void): () => void
 }
 
 export type Platform = PlatformBase &

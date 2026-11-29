@@ -9,6 +9,7 @@ import { WindowRpcs } from "./ipc-rpc/window"
 import { InfiniteRpcs } from "./ipc-rpc/infinite"
 import { PresetRpcs } from "./ipc-rpc/presets"
 import { UpdateRpcs } from "./ipc-rpc/updates"
+import { SpeechRpcs } from "./ipc-rpc/speech"
 
 export { AppRpcs } from "./ipc-rpc/app"
 
@@ -17,6 +18,8 @@ export { EventRpcs } from "./ipc-rpc/events"
 export { InfiniteRpcs } from "./ipc-rpc/infinite"
 
 export { UpdateRpcs } from "./ipc-rpc/updates"
+
+export { SpeechRpcs } from "./ipc-rpc/speech"
 
 export { PresetRpcs } from "./ipc-rpc/presets"
 
@@ -40,6 +43,7 @@ export const DesktopRpcs = AppRpcs.merge(
   InfiniteRpcs,
   PresetRpcs,
   UpdateRpcs,
+  SpeechRpcs,
 )
 
 export type DesktopRpcClient = RpcClient.FromGroup<typeof DesktopRpcs, RpcClientError.RpcClientError>

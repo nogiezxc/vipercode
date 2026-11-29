@@ -13,25 +13,20 @@
   ${If} $INSTDIR == "$R0\${APP_FILENAME}"
     ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
       StrCpy $sharedInstallDir $INSTDIR
-      ; The old uninstaller would delete every channel's files from the shared directory, so the
-      ; install skips it and removes only this channel's files afterwards. The install writes the
-      ; uninstall entry again for the new directory.
-      DeleteRegValue SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" UninstallString
-      !ifdef UNINSTALL_REGISTRY_KEY_2
-        DeleteRegValue SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY_2}" UninstallString
-      !endif
-      ; The old shortcuts still point at the executable in the shared directory, which this
-      ; install deletes. Clear them in both shell contexts so an older per-machine icon and a
-      ; newer per-user one cannot end up side by side with the same name.
-      SetShellVarContext current
-      Delete "$DESKTOP\${SHORTCUT_NAME}.lnk"
-      Delete "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
-      SetShellVarContext all
-      Delete "$DESKTOP\${SHORTCUT_NAME}.lnk"
-      Delete "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
-      SetShellVarContext current
     ${EndIf}
     StrCpy $INSTDIR "$R0\${APP_ID}"
+  ${EndIf}
+
+  ; An update writes over the install instead of uninstalling it first. The stock uninstaller deletes
+  ; the app before the new payload is extracted, so a locked helper or an antivirus scan leaves the
+  ; user with no app and no shortcut. Clearing the uninstall string makes that step a no-op; the old
+  ; directory is moved aside by customInstallStagedApp or overwritten in place, and the new
+  ; uninstaller replaces the entry below. A manual uninstall still removes everything.
+  ${If} ${isUpdated}
+    DeleteRegValue SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" UninstallString
+    !ifdef UNINSTALL_REGISTRY_KEY_2
+      DeleteRegValue SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY_2}" UninstallString
+    !endif
   ${EndIf}
 !macroend
 
@@ -66,6 +61,7 @@
 !macro customUnInstall
   ${IfNot} ${isUpdated}
     !insertmacro removeStagedUpdates $INSTDIR
+    RMDir /r "$INSTDIR.old"
   ${EndIf}
 !macroend
 
@@ -237,8 +233,18 @@
     StrCpy $R1 "${STAGED_PACKAGE_HASH}" 16
     ${If} ${FileExists} "$INSTDIR.update-$R1\${APP_EXECUTABLE_FILENAME}"
       SetOutPath $PLUGINSDIR
-      ; Removes the directory only while it is empty, so the rename never mixes two versions.
-      RMDir $INSTDIR
+      ; The old install is renamed aside and removed after the new app starts, so an update is two
+      ; renames instead of a 700 MB delete before a 700 MB write. customInit skipped the old
+      ; uninstall, which is what leaves both directories present here.
+      ${If} ${FileExists} "$INSTDIR.old"
+        RMDir /r "$INSTDIR.old"
+      ${EndIf}
+      ClearErrors
+      Rename "$INSTDIR" "$INSTDIR.old"
+      ${If} ${Errors}
+        ; A locked file in the old directory makes the rename fail; fall back to a clean directory.
+        RMDir /r $INSTDIR
+      ${EndIf}
       ClearErrors
       Rename "$INSTDIR.update-$R1" $INSTDIR
       ${IfNot} ${Errors}

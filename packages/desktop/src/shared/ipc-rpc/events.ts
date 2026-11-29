@@ -90,11 +90,21 @@ export class UpdateChanged extends Schema.TaggedClass<UpdateChanged>()("UpdateCh
   status: UpdateStatus,
 }) {}
 
+// Local dictation: an interim hypothesis, a finished utterance, the microphone state, or a failure.
+// Audio is recognised by the OS engine in the main process and never reaches a server.
+export class SpeechChanged extends Schema.TaggedClass<SpeechChanged>()("SpeechChanged", {
+  text: Schema.optionalKey(Schema.String),
+  final: Schema.optionalKey(Schema.Boolean),
+  listening: Schema.optionalKey(Schema.Boolean),
+  error: Schema.optionalKey(Schema.String),
+}) {}
+
 export const DesktopEvent = Schema.Union([
   DeepLinksOpened,
   SidecarChanged,
   InfiniteChanged,
   UpdateChanged,
+  SpeechChanged,
   MenuCommandTriggered,
   WindowFullscreenChanged,
   WindowFocusChanged,

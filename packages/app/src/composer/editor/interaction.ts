@@ -829,6 +829,9 @@ export function createComposerEditor(input: {
       }
     },
     attach,
+    command(command: ComposerInteractionCommand) {
+      execute(command)
+    },
     setFileInput(element: HTMLInputElement) {
       fileInput = element
     },

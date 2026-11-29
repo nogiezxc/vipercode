@@ -102,6 +102,17 @@ export type ElectronAPI = {
   updateDownload(): Promise<UpdateStatus>
   updateInstall(): Promise<void>
   onUpdateChanged(cb: (status: UpdateStatus) => void): () => void
+  speechStart(): Promise<void>
+  speechStop(): Promise<void>
+  onSpeechChanged(cb: (event: SpeechEvent) => void): () => void
+}
+
+/** One message from the main process recogniser. A missing `text` carries only a state change. */
+export type SpeechEvent = {
+  text?: string
+  final?: boolean
+  listening?: boolean
+  error?: string
 }
 
 /** An entry from a template file or a community registry. Never carries a credential. */

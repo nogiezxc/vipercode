@@ -11,6 +11,8 @@ import { BackgroundService } from "./service/background-service"
 import { DesktopCli } from "./service/desktop-cli"
 import { marks } from "./lifecycle/marks"
 import { start as startEgress } from "./infinite/boot"
+import { cleanupOldInstall, startUpdater } from "./updater"
+import { prepareSpeech } from "./speech"
 
 // Everything above has been loaded and evaluated by now; the layers start below.
 marks.bundle = Date.now()
@@ -24,7 +26,13 @@ const runIpc = Effect.fn("Desktop.runIpc")(function* () {
   // The egress engine restores its lane and starts watching the sidecar's own log before the
   // first window asks for data, so a limit hit during startup is not missed.
   yield* Effect.forkScoped(startEgress)
-  // Vipercode ships pinned engines only: no release feed is consulted and no update poll runs.
+  // The updater installs its listeners before any window can check, so download progress and a
+  // finished download reach every open window. A build without a feed publishes `unsupported`.
+  yield* Effect.sync(startUpdater)
+  yield* Effect.sync(cleanupOldInstall)
+  // The dictation engine takes a few hundred milliseconds to construct. Build it now, with no input
+  // attached, so the first press opens the microphone instead of loading a grammar.
+  yield* Effect.sync(prepareSpeech)
   // Main GUI plugins start with the window: servers they restore feed the first paint's server
   // list, and menu items they contribute are present at startup. Their heavy modules load lazily on
   // first use.

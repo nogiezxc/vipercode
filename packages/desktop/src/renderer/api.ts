@@ -111,4 +111,15 @@ export const api: ElectronAPI = {
   updateDownload: () => invoke("UpdateDownload").then(mutable),
   updateInstall: () => invoke("UpdateInstall"),
   onUpdateChanged: (cb) => listen("UpdateChanged", (event) => cb(mutable(event.status))),
+  speechStart: () => invoke("SpeechStart"),
+  speechStop: () => invoke("SpeechStop"),
+  onSpeechChanged: (cb) =>
+    listen("SpeechChanged", (event) =>
+      cb({
+        text: event.text,
+        final: event.final,
+        listening: event.listening,
+        error: event.error,
+      }),
+    ),
 }

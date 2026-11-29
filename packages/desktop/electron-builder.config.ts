@@ -147,6 +147,9 @@ const getBase = (appId: string): Configuration => {
       // The opt-in instruction sheet. It has to sit next to the asar, not inside it: the
       // engine reads it from a real path, so it is copied out once on first use.
       { from: "resources/auto-jb", to: "auto-jb" },
+      // The local dictation helper. PowerShell cannot read a script from inside the asar, so it is
+      // copied next to it and run from a real path.
+      { from: "resources/speech", to: "speech" },
       // Inert local preset data. Empty by default; entries are user-supplied.
       {
         from: "../../presets.json",

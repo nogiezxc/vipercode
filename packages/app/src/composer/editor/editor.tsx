@@ -21,6 +21,7 @@ import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { ComposerEditorAutoJb } from "./auto-jb"
+import { ComposerEditorDictation } from "./dictation"
 import { OwlEyes, OwlSend } from "@/shell/vipercode/owl"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { Button } from "@opencode/ui/button"
@@ -515,6 +516,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
                     <Keybind keys={props.exitShellKeybind ?? ["ESC"]} variant="neutral" />
                   </span>
                 </Button>
+              </Show>
+              <Show when={mode() === "normal"}>
+                <ComposerEditorDictation controller={props.controller} />
               </Show>
               <ComposerEditorSubmitButton
                 mode={mode()}

@@ -1,5 +1,7 @@
+import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { createReadStream, existsSync } from "node:fs"
+import { rm } from "node:fs/promises"
 import path from "node:path"
 import { app } from "electron"
 import log from "electron-log/main.js"
@@ -28,6 +30,9 @@ let status: UpdateStatus = { state: "idle" }
 let started = false
 // The installer electron-updater downloaded, kept so an install can prove the bytes still exist.
 let downloaded: string | undefined
+// Unpacking the next build beside the install takes a few seconds after the download. The install
+// waits for it, then swaps directories instead of extracting 700 MB while the window is gone.
+let staging: Promise<boolean> | undefined
 
 export function updaterState() {
   return status
@@ -86,6 +91,58 @@ function failure(context: string, cause: unknown): UpdateStatus {
   return failed(error.message || "The update failed. Open the log for details.")
 }
 
+/**
+ * Runs the downloaded installer with `--stage`, which unpacks the next build beside the install
+ * directory and exits without touching the current one. The install then renames that directory
+ * into place, so the window is gone for two renames rather than a full extraction. A failure is
+ * logged and the install falls back to the normal path.
+ */
+function stageInstaller(file: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    log.info("updater: staging", { file })
+    const child = spawn(file, ["--stage"], { windowsHide: true, stdio: "ignore" })
+    const timer = setTimeout(() => {
+      log.error("updater: staging timed out", { file })
+      child.kill()
+      resolve(false)
+    }, 120_000)
+
+    child.once("error", (cause) => {
+      clearTimeout(timer)
+      log.error("updater: staging failed to start", { message: cause.message })
+      resolve(false)
+    })
+    child.once("exit", (code) => {
+      clearTimeout(timer)
+      log.info("updater: staged", { file, code })
+      resolve(code === 0)
+    })
+  })
+}
+
+export function cleanupOldInstall() {
+  if (!app.isPackaged) return
+
+  const install = path.dirname(app.getPath("exe"))
+  const previous = `${install}.old`
+
+  if (!existsSync(previous)) return
+
+  // The installer renames the old install aside and returns before deleting it, so the update is a
+  // swap and not a 700 MB delete. Deleting it once the new window is up keeps that wait off the
+  // installer and still leaves no copy behind.
+  const timer = setTimeout(() => {
+    rm(previous, { recursive: true, force: true }).catch((cause) =>
+      log.error("updater: previous install cleanup failed", {
+        path: previous,
+        message: cause instanceof Error ? cause.message : String(cause),
+      }),
+    )
+  }, 5_000)
+
+  timer.unref()
+}
+
 export function startUpdater() {
   if (started) return
 
@@ -116,6 +173,7 @@ export function startUpdater() {
     const next: UpdateStatus = { ...available(info), state: "ready" }
 
     log.info("updater: downloaded", { version: info.version, file: downloaded })
+    staging = stageInstaller(info.downloadedFile)
     publish(next)
     // The hash is read from the bytes on disk, not from the feed: it is the installer the user
     // will run, and the window prints it so the file can be checked outside the app too.
@@ -214,7 +272,7 @@ export async function sha256File(file: string | undefined): Promise<string | und
  * Starts the downloaded installer. NSIS runs it silently and relaunches the app; electron-updater never
  * resolves the call, so nothing here waits for one.
  */
-export function installUpdate(): UpdateStatus {
+export async function installUpdate(): Promise<UpdateStatus> {
   if (status.state !== "ready") return status
 
   // The updater reports a download as ready before it proves the file survived antivirus or a
@@ -228,9 +286,13 @@ export function installUpdate(): UpdateStatus {
 
   log.info("updater: installing", { version: status.version, file: downloaded })
 
+  // A stage still unpacking when the user clicks install is awaited here; the rename that follows
+  // is what makes the click fast. A failed or unsupported stage leaves the installer its normal path.
+  if (staging) await staging
+
   try {
     // Silent install, then the installer relaunches the app on the new version. The window goes away
-    // for the length of the copy and comes back updated; no wizard, no manual restart.
+    // for the directory swap and comes back updated; no wizard, no manual restart.
     autoUpdater.quitAndInstall(true, true)
   } catch (cause) {
     publish(failure("install", cause))

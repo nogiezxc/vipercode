@@ -8,6 +8,7 @@ import { createDesktopFiles } from "./files"
 import { createEgressPlatform } from "./egress"
 import { createPresetPlatform } from "./presets"
 import { createUpdatesPlatform } from "./updates"
+import { createSpeechPlatform } from "./speech"
 import { createDesktopMenuAction } from "./menu"
 import { createDesktopNotify } from "./notifications"
 import { createDesktopStorage } from "./storage"
@@ -27,6 +28,7 @@ export function createDesktopPlatform(api: ElectronAPI, windowState: DesktopWind
     windowID: windowState.id,
     ...createDesktopFiles(api, os),
     ...createDesktopStorage(api),
+    speech: createSpeechPlatform(api),
     exportDebugLogs: () => api.exportDebugLogs(),
     setForceFocus: (enabled) => api.setForceFocus(enabled),
     recordFatalRendererError: (error) => api.recordFatalRendererError(error),

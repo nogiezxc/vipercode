@@ -89,6 +89,18 @@ export function UpdateButton() {
     const api = updates()
     if (!api) return
 
+    // One click on a waiting release starts the download and, once it is ready, the install. The
+    // sheet is opened first so the progress and any failure stay visible until the window quits.
+    if (status()?.state === "available") {
+      void api
+        .download()
+        .then((next) => {
+          setStatus(next)
+          if (next.state === "ready") return api.install()
+        })
+        .catch(() => undefined)
+    }
+
     void dialog.show(() => <UpdatePanel status={status()} onChange={setStatus} />)
   }
 
@@ -186,7 +198,13 @@ export function UpdatePanel(props: { status: UpdateStatus | undefined; onChange:
     if (!current) return
     switch (current.state) {
       case "available":
-        return void run(() => api()!.download())
+        // The sheet stays up through the download, then hands straight to the installer. The window
+        // only closes when the installer takes over, so a refusal is still visible here.
+        return void run(async () => {
+          const next = await api()!.download()
+          if (next.state === "ready") await api()!.install()
+          return next
+        })
       case "ready":
         // The window quits on a successful install, so closing the sheet first only hides the
         // error when the installer refuses to start.
@@ -234,7 +252,7 @@ export function UpdatePanel(props: { status: UpdateStatus | undefined; onChange:
   const actionLabel = () => {
     switch (status()?.state) {
       case "available":
-        return "Download"
+        return "Update now"
       case "ready":
         return "Restart and install"
       case "downloading":
