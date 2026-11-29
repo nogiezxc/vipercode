@@ -628,6 +628,17 @@
   -webkit-line-clamp: 2;
 }
 
+[data-slot="vipercode-egress-limit"] {
+  margin: 0;
+  overflow: hidden;
+  color: var(--v2-state-fg-warning);
+  font-family: var(--owl-font-mono);
+  font-size: 9.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 [data-slot="vipercode-egress-error"] {
   margin: 0;
   overflow: hidden;
@@ -773,14 +784,6 @@
   }
   50% {
     opacity: 0.35;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="vipercode-sidebar"],
-  [data-slot="vipercode-section-grow"] svg,
-  [data-slot="vipercode-row-close"] {
-    transition: none;
   }
 }
 
@@ -969,13 +972,6 @@
   45%,
   55% {
     opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-action="composer-submit"] [data-slot="owl-eyes"] path {
-    animation: none;
-    opacity: 0.85;
   }
 }
 
@@ -1394,13 +1390,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="vipercode-rail-brand"],
-  [data-slot="vipercode-rail-item"] {
-    transition: none;
-  }
-}
-
 /* ── the console ───────────────────────────────────────────────────────────
    The welcome surface is a prompt at the floor, not a logo in the middle.
    The wordmark shrinks to a masthead stamp above the composer, the plane keeps
@@ -1468,14 +1457,17 @@
   flex-direction: column;
   gap: 4px;
   width: var(--vipercode-queue-w);
+  margin: 8px 0 8px 8px;
   padding: 10px 10px 12px;
-  border-inline-end: 1px solid var(--glass-line);
+  overflow: hidden;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--glass-r);
   background: var(--glass-1);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, #ffffff 10%, transparent),
-    1px 0 0 color-mix(in srgb, #000000 6%, transparent);
+    0 18px 44px -38px color-mix(in srgb, #000000 82%, transparent);
 }
 
 [data-slot="vipercode-head"] {
@@ -1832,10 +1824,16 @@
 /* ── inspector: the readings column ───────────────────────────────────── */
 
 [data-slot="vipercode-inspector"] {
-  border-inline-start: 1px solid var(--glass-line);
+  margin: 8px 8px 8px 0;
+  overflow: hidden;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--glass-r);
   background: var(--glass-1);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #ffffff 8%, transparent),
+    0 18px 44px -38px color-mix(in srgb, #000000 82%, transparent);
 }
 
 [data-slot="vipercode-block"],

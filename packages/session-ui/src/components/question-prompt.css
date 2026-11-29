@@ -512,11 +512,6 @@
     --question-feedback-duration: 0s;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    :root:not([data-motion="full"]) & {
-      --question-feedback-duration: 0s;
-    }
-  }
 
   :root[data-motion="reduce"] & {
     [data-slot="question-option"],

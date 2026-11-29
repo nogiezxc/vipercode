@@ -48,20 +48,26 @@
       .vipercode-splash-line {
         position: relative;
         display: block;
-        width: 148px;
-        height: 2px;
+        width: 168px;
+        height: 3px;
         overflow: hidden;
         border-radius: 999px;
-        background: color-mix(in srgb, var(--text-text-base, #dededa) 12%, transparent);
+        background: color-mix(in srgb, var(--text-text-base, #dededa) 14%, transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-text-base, #dededa) 6%, transparent);
       }
       .vipercode-splash-line::after {
         content: "";
         position: absolute;
         inset: 0 auto 0 0;
-        width: 38%;
+        width: 34%;
         border-radius: inherit;
-        background: var(--text-text-base, #dededa);
+        background: linear-gradient(90deg, transparent, var(--text-text-base, #dededa) 38%, var(--text-text-base, #dededa));
+        box-shadow: 0 0 12px color-mix(in srgb, var(--text-text-base, #dededa) 55%, transparent);
         animation: vipercode-splash-run 1.15s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+        will-change: transform;
+      }
+      .vipercode-splash-word {
+        animation: vipercode-splash-breathe 2.4s ease-in-out infinite;
       }
       /* Only opacity: the startup overlay paints the same mark the splash paints, and a
          translate here would slide it a few pixels during the hand-off. */
@@ -84,21 +90,19 @@
       }
       @keyframes vipercode-splash-run {
         from {
-          transform: translateX(-100%);
+          transform: translateX(-110%);
         }
         to {
-          transform: translateX(360%);
+          transform: translateX(400%);
         }
       }
-      @media (prefers-reduced-motion: reduce) {
-        #root,
-        #vipercode-splash,
-        .vipercode-splash-mark,
-        .vipercode-splash-line::after {
-          animation: none;
-          transition: none;
+      @keyframes vipercode-splash-breathe {
+        0%,
+        100% {
+          opacity: 0.78;
+        }
+        50% {
           opacity: 1;
-          transform: none;
         }
       }
     </style>

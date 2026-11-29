@@ -63,8 +63,3 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="menu-scroll-thumb"] {
-    transition: none;
-  }
-}

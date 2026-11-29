@@ -554,9 +554,6 @@
     font-variant-numeric: tabular-nums;
     transition: color 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
 
     &[data-selected] {
       color: var(--v2-text-text-base);

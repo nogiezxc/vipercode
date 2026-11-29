@@ -1,6 +1,5 @@
 import { produce, reconcile, unwrap } from "solid-js/store"
 import { createEffect, createMemo } from "solid-js"
-import { createMediaQuery } from "@solid-primitives/media"
 import { Effect, Option, Predicate, Schema, SchemaGetter } from "effect"
 import { createSimpleContext } from "@opencode/ui/context"
 import { setNewIcons } from "@opencode/ui/icon"
@@ -359,14 +358,11 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
     createEffect(() => setNewIcons(newIcons()))
 
     const reduceMotion = withFallback(() => store.appearance?.reduceMotion, defaultSettings.appearance.reduceMotion)
-    const systemReducedMotion = createMediaQuery("(prefers-reduced-motion: reduce)")
 
-    // Motion styles key off this attribute instead of the media query so the setting can override the system.
-    createEffect(() => {
-      if (typeof document === "undefined") return
-      const reduce = reduceMotion() === "system" ? systemReducedMotion() : reduceMotion() === "on"
-      document.documentElement.dataset.motion = reduce ? "reduce" : "full"
-    })
+    // Motion is part of the shell's identity, not a preference. The attribute stays "full" so
+    // transitions, timeline entrances and the streaming breathe cannot be switched off by a
+    // stale setting or by the host OS reporting a reduced-motion preference.
+    if (typeof document !== "undefined") document.documentElement.dataset.motion = "full"
 
     const timelineWidth = withFallback(() => store.general?.timelineWidth, defaultSettings.general.timelineWidth)
 

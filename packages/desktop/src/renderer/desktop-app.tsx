@@ -181,7 +181,8 @@ function createStartupDriver(input: {
     route: input.route,
     firstLaunch: input.firstLaunch,
     preview: import.meta.env.OPENCODE_TEST_ONBOARDING,
-    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    // The startup reveal is part of the product, so the OS preference never skips it.
+    reducedMotion: false,
   })
 
   const [state, setState] = createSignal(initial.state)

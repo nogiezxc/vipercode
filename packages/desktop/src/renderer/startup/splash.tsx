@@ -18,16 +18,11 @@ export function LoadingSplash(props: {
   onMount(() => {
     if (!props.drawingPaused) return
 
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
     props.onDrawStart()
 
-    if (motion.matches) {
-      props.onDrawEnd()
-      return
-    }
-
-    // The reveal is a fixed-length sequence. The timer owns the end so the splash
-    // cannot strand startup on a focus or animation event that never fires.
+    // The reveal is a fixed-length sequence, never gated on a media query: the running line
+    // is the only progress signal before the window paints, so it always plays. The timer
+    // owns the end so startup cannot strand on a focus or animation event that never fires.
     const timer = window.setTimeout(() => props.onDrawEnd(), FIRST_LAUNCH_DRAW_MS)
     onCleanup(() => window.clearTimeout(timer))
   })

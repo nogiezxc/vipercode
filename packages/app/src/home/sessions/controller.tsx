@@ -637,8 +637,6 @@ function homeRowTops() {
 
 // FLIP: rows below a removed row jump up in layout; play the difference back as a short transform.
 function animateHomeRowsUp(tops: Map<string | undefined, number>) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
-
   document.querySelectorAll<HTMLElement>(HOME_ROW_SELECTOR).forEach((row) => {
     const before = tops.get(row.dataset.sessionId)
     const delta = before === undefined ? 0 : before - row.getBoundingClientRect().top

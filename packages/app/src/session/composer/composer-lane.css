@@ -74,9 +74,6 @@
     animation: none;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
 }
 
 @keyframes composer-pill-panel-in {

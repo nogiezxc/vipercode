@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal, onCleanup } from "solid-js"
+import { Show, createEffect, createSignal, onCleanup, onMount } from "solid-js"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -18,11 +18,25 @@ export function VipercodeEgress() {
   const [busy, setBusy] = createSignal(false)
   const [started, setStarted] = createSignal(0)
   const [tick, setTick] = createSignal(0)
+  const [now, setNow] = createSignal(Date.now())
 
   const engine = () => platform.egress
   const state = () => engine()?.state()
   const working = () => state()?.phase === "probing" || state()?.phase === "rotating"
   const elapsed = () => (started() ? Math.max(0, Math.floor((tick() - started()) / 1000)) : 0)
+
+  // The limit clock belongs to the provider, not to the rotation. Keep a slow wall clock so
+  // the line disappears when the account window actually clears, not on the next engine emit.
+  onMount(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000)
+    onCleanup(() => clearInterval(timer))
+  })
+
+  const limitAt = () => state()?.holdUntil ?? 0
+  const limitClock = () =>
+    new Date(limitAt()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  const limited = () => Boolean(limitAt() > now()) || state()?.provider?.status === "limited"
+  const limitText = () => (limitAt() > now() ? "Provider limit · clears " + limitClock() : "Provider limit standing")
 
   createEffect(() => {
     if (!working()) {
@@ -127,6 +141,15 @@ export function VipercodeEgress() {
             <span>{language.t(state()?.armed ? "shell.egress.armed" : "shell.egress.arm")}</span>
           </button>
         </div>
+
+        <Show when={limited()}>
+          <p
+            data-slot="vipercode-egress-limit"
+            title={state()?.provider?.detail || "A new exit cannot clear an account-scoped limit."}
+          >
+            {limitText()}
+          </p>
+        </Show>
 
         <Show when={state()?.watch}>
           <p data-slot="vipercode-egress-watch" title={state()!.watch}>

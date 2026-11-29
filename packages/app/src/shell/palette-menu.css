@@ -82,8 +82,3 @@
   white-space: nowrap;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .palette-menu-search [data-component="text-input-v2"] {
-    transition: none;
-  }
-}

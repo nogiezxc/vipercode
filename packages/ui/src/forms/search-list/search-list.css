@@ -223,10 +223,3 @@
   background: var(--v2-alpha-light-10);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  [data-component="search-list"] {
-    [data-slot="search-list-search"] [data-component="text-input-v2"] {
-      transition: none;
-    }
-  }
-}

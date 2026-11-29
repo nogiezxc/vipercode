@@ -165,12 +165,6 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     available: "desktop",
   },
   {
-    tab: "appearance",
-    label: "settings.appearance.row.reduceMotion.title",
-    target: "settings-reduce-motion",
-    keywords: "animation accessibility",
-  },
-  {
     tab: "notifications",
     label: "settings.general.notifications.agent.title",
     target: "settings-notifications-agent",

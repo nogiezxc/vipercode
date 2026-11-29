@@ -182,28 +182,6 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    [data-slot="session-compaction-line"]::before {
-      opacity: 1;
-      transition: none;
-    }
-
-    [data-slot="session-compaction-light"],
-    [data-slot="session-compaction-glint"] {
-      display: none;
-    }
-
-    &[data-enter] [data-slot="session-compaction-divider"] {
-      animation-duration: 200ms;
-    }
-
-    [data-slot="session-compaction-running"],
-    [data-state="done"] [data-slot="session-compaction-running"],
-    [data-slot="session-compaction-done"] {
-      transform: none;
-      filter: none;
-    }
-  }
 }
 
 :dir(rtl) [data-component="session-compaction-message"][data-quiet] [data-slot="session-compaction-line"] {
