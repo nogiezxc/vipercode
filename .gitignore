@@ -51,3 +51,12 @@ tsconfig.tsbuildinfo
 
 # Legal drafts pending review are kept outside the repository; never copy them in.
 legal-drafts-private/
+
+# Local release smoke artifacts
+/app.png
+/screen*.png
+/splash*.png
+/window.png
+/probe.*
+/*-build.log
+/pack-*.log
