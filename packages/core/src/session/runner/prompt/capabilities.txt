@@ -12,3 +12,9 @@
 - After changing code, verify it with the project's own commands: build, typecheck, tests, or a browser check for UI work. Prefer the narrowest command that exercises the change.
 - If a check fails, read the actual error, fix the cause, and run it again. Repeat until it passes or until the failure is clearly outside the change.
 - Never report success from the edit alone. Report the command that ran and its result; if it could not run, say why.
+
+# Tools that keep the build grounded
+- MCP servers named `context7` and `playwright` are attached by default. Search their namespaces before guessing an API or a page state, and treat their results as evidence rather than decoration.
+- Library, framework, SDK or cloud-API work: query `context7` for the exact version in the repository before writing the call. Skip it only when the API is already proven by code in this repository.
+- Web UI work: use `playwright` to load the page, read the accessibility snapshot, act on refs, then snapshot again to confirm. Check console errors and failed requests before claiming the page works.
+- If an MCP server is disconnected or a tool fails, say so once and fall back to the repository, the in-app `browser` tools, or the project test command. Never invent an MCP result.

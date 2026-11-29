@@ -1105,6 +1105,8 @@ export function createTimelineVirtualizer(input: Input) {
               })
             }}
             data-index={item().index}
+            data-timeline-new={addedKeys.has(rowProps.rowKey) ? "true" : undefined}
+            data-timeline-kind={row()._tag}
             style={{ "min-height": ready() ? undefined : `${initialItem.size}px` }}
           >
             {props.renderRow(row, () => {

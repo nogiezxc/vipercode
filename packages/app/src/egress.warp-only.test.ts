@@ -12,9 +12,9 @@ describe("WARP-only egress contract", () => {
     expect([...infiniteUiLanes]).toEqual(["warp"])
   })
 
-  test("recovery spends the tuned six attempts", () => {
-    expect(RECOVERY_ATTEMPT_MAX).toBe(15)
-    expect(infiniteDefaults.tries).toBe(6)
+  test("recovery rotates without an address cap by default", () => {
+    expect(RECOVERY_ATTEMPT_MAX).toBe(9_999)
+    expect(infiniteDefaults.tries).toBe(0)
   })
 
   test("settings carry no legacy lane fields", () => {

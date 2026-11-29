@@ -1190,7 +1190,11 @@ export function AssistantTextContent(props: {
 
   return (
     <Show when={props.text}>
-      <div data-component="text-part" data-timeline-part-id={props.id}>
+      <div
+        data-component="text-part"
+        data-timeline-part-id={props.id}
+        data-streaming={props.message.time.completed === undefined ? "true" : undefined}
+      >
         <div data-slot="text-part-body">
           <PacedMarkdown text={props.text} cacheKey={props.id} streaming={props.message.time.completed === undefined} />
         </div>

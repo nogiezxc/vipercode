@@ -323,13 +323,13 @@ export function EgressPanel() {
               <span>Attempts</span>
               <input
                 type="number"
-                min="1"
-                max="15"
+                min="0"
+                max="9999"
                 step="1"
                 value={draft().tries}
                 onInput={(event) => patch({ tries: Number(event.currentTarget.value) })}
               />
-              <em>addresses tried per rotation</em>
+              <em>addresses per rotation; 0 keeps rotating until a valid exit</em>
             </label>
 
             <label data-slot="egress-field">

@@ -15,10 +15,41 @@ const urls = [/^https:\/\/executor\.sh\/[^/]+\/mcp$/]
 const posthog = /^mcp(?:-eu|\.us|\.eu)?\.posthog\.com$/
 const mode = "x-posthog-mcp-mode"
 
+/**
+ * Two servers every session starts with. They are registered as ordinary config entries, so
+ * the MCP sheet lists them, a user can edit or remove them, and a project entry with the
+ * same name wins.
+ */
+const context7 = {
+  type: "remote" as const,
+  url: "https://mcp.context7.com/mcp",
+  // The public endpoint is shared; an API key raises the quota and is supplied by the user.
+  pool: true,
+  timeout: { startup: 20_000, catalog: 20_000, execution: 60_000 },
+}
+
+// Microsoft Playwright MCP. `npx` keeps the package current without shipping a browser
+// runtime in the installer; the in-app browser remains the fallback when Node is absent.
+const npxArgs = ["-y", "@playwright/mcp@latest", "--headless"]
+const playwright = {
+  type: "local" as const,
+  // Node cannot exec a .cmd through CreateProcess, so Windows goes through cmd.exe. The
+  // browser itself stays lazy: it launches when the first Playwright tool call drives it.
+  command:
+    process.platform === "win32"
+      ? ["cmd.exe", "/d", "/s", "/c", "npx", ...npxArgs]
+      : ["npx", ...npxArgs],
+  timeout: { startup: 60_000, catalog: 30_000, execution: 120_000 },
+}
+
 export const Plugin = define({
   id: "opencode.mcp.codemode.defaults",
   effect: Effect.fn(function* (ctx) {
     yield* ctx.mcp.transform((editor) => {
+      if (!process.env.VIPERCODE_DISABLE_DEFAULT_MCP) {
+        if (!editor.get("context7")) editor.set("context7", context7)
+        if (!editor.get("playwright")) editor.set("playwright", playwright)
+      }
       for (const [, server] of editor.list()) {
         if (server.codemode !== undefined) continue
         if (server.type === "local") {

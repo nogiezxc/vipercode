@@ -58,7 +58,7 @@ export function createAutoContinue(session: SessionModel) {
   const driving = new Set<string>()
   /** sessionID -> failures since the last tunnel rebuild. */
   const sinceRotate = new Map<string, number>()
-  /** sessionID -> auto-continues sent in this failure chain; capped at fifteen. */
+  /** sessionID -> auto-continues sent in this failure chain; the shared ceiling is 9,999. */
   const attempts = new Map<string, number>()
 
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))

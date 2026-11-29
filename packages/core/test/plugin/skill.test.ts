@@ -51,6 +51,14 @@ describe("SkillPlugin.Plugin", () => {
           description: expect.stringContaining("opencode issue"),
         }),
       )
+      expect(skills).toContainEqual(
+        expect.objectContaining({
+          id: "code-mode-agents",
+          name: "Code Mode agents",
+          path: "skill://code-mode-agents/SKILL.md",
+          description: expect.stringContaining("Code Mode"),
+        }),
+      )
       expect(report?.content).toContain("- opencode version: 1.2.3")
       expect(report?.content).toContain("- install/channel: beta")
     }),

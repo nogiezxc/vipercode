@@ -6,6 +6,7 @@ import { SessionInbox } from "@opencode/schema/session-inbox"
 import type { Session } from "@opencode/schema/session"
 import type { SessionMessage } from "@opencode/schema/session-message"
 import { FSUtil } from "@opencode/util/fs-util"
+import { Skills } from "@opencode/skills"
 import { Effect, Option, Schema } from "effect"
 import path from "path"
 import { fileURLToPath } from "url"
@@ -55,7 +56,7 @@ export const prepare = Effect.fn("SessionPrompt.prepare")(function* (request: {
   const files = input.files
     ? yield* Effect.forEach(input.files, materializeAttachment, { concurrency: 8 })
     : undefined
-  const requested = input.skills
+  const requested = input.skills?.length ? input.skills : automaticSkills(input.text)
   const selected = yield* Effect.gen(function* () {
     if (!requested?.length) return undefined
     const skillService = yield* Skill.Service
@@ -249,4 +250,26 @@ function positiveInt(value: string | null) {
   if (value === null) return
   const parsed = Number(value)
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+}
+/** Wording that makes a prompt software work instead of conversation. */
+const CODE_MODE_INTENT =
+  /\b(code|coding|bug|fix|error|test|tests|build|compile|typecheck|lint|refactor|implement|function|component|api|database|repo|repository|script|package|dependency|react|typescript|javascript|python|rust|golang|css|html|ui|frontend|backend|server|cli|debug|web|website|site|browser|http|url|network|docker|container|git|deploy|install|config|setup|terminal|shell|sql|query|json|yaml|markdown|docs|documentation|screenshot|playwright|mcp|skill|agent|session|electron|node|bun)\b/i
+
+/**
+ * Skills the prompt itself earns.
+ *
+ * The user attached nothing, so the same deterministic detector the picker uses ranks the
+ * prompt. Code Mode agents is added for software wording, and one strongly ranked catalog
+ * skill is allowed alongside it. Weak matches stay suggestions: auto-attaching them would
+ * spend context on every turn and make the session noisier, not cleaner.
+ */
+export function automaticSkills(text: string): PromptInput.SkillAttachment[] {
+  const ids = CODE_MODE_INTENT.test(text) ? ["code-mode-agents"] : []
+  const budget = ids.length ? 2 : 1
+  for (const match of Skills.detect(text, Skills.empty, { limit: 3 })) {
+    if (match.score < 18 || ids.includes(match.id)) continue
+    ids.push(match.id)
+    if (ids.length >= budget) break
+  }
+  return ids.map((id) => ({ id: Skill.ID.make(id) }))
 }

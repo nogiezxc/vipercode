@@ -3,7 +3,7 @@
 Provider-agnostic desktop AI client. Nothing preconfigured, multi-lane egress, isolated sessions.
 
 [**Download**](https://github.com/nogiezxc/ViperCode/releases/latest) ·
-[Windows](https://github.com/nogiezxc/ViperCode/releases/download/v2.2.9/Vipercode-Setup-2.2.9.exe) ·
+[Windows](https://github.com/nogiezxc/ViperCode/releases/download/v2.2.18/Vipercode-Setup-2.2.18.exe) ·
 [All releases](https://github.com/nogiezxc/ViperCode/releases)
 
 Experimental builds: [VIPERCODE-EXPERIMENTAL](https://github.com/nogiezxc/VIPERCODE-EXPERIMENTAL).
@@ -32,6 +32,14 @@ Artifacts land in `dist/desktop`.
 - `packages/cli` — CLI sidecar
 - `install` — installer script
 - `docs` — architecture and release notes
+
+## Recent changes
+
+- Code Mode agents is a built-in skill again, and prompts now auto-select it (plus one strongly matched catalog skill) when the wording is software work.
+- Egress rotation is uncapped by default: `0` attempts keeps registering until a valid exit appears. The IPv6 guard now refuses a reused `/64`, not just a reused full address.
+- Context7 MCP (`https://mcp.context7.com/mcp`) and Microsoft Playwright MCP (`@playwright/mcp`) are registered on first run. Both can be edited or removed in the MCP sheet; `VIPERCODE_DISABLE_DEFAULT_MCP=1` skips them.
+- Timeline rows, assistant streaming, and the send control animate with the app motion preset and respect reduced motion.
+- The Windows package drops unused WebGPU shader and SwiftShader DLLs (about 31 MB unpacked).
 
 ## Notes
 

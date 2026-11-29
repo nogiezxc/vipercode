@@ -54,29 +54,38 @@ describe("gateVerdict", () => {
 
 describe("freshExit", () => {
   const base = {
-    from: ["198.51.100.1", "2606:4700:4700::1"],
-    exits: ["198.51.100.2", "2606:4700:4700::2"],
-    burned: new Set(["198.51.100.3", "2606:4700:4700::3"]),
+    from: ["198.51.100.1", "2606:4700:4700:1::1"],
+    exits: ["198.51.100.2", "2606:4700:4700:2::2"],
+    burned: new Set(["198.51.100.3", "2606:4700:4700:3::3"]),
+    burnedSubnets: new Set(["2606:4700:4700:4"]),
   }
 
   test("an unseen IPv6 exit passes", () => {
-    expect(freshExit({ ...base, addresses: ["2606:4700:4700::7"] })).toBe(true)
+    expect(freshExit({ ...base, addresses: ["2606:4700:4700:7::7"] })).toBe(true)
   })
 
   test("an IPv4 witness is ignored", () => {
-    expect(freshExit({ ...base, addresses: ["198.51.100.1", "2606:4700:4700::7"] })).toBe(true)
+    expect(freshExit({ ...base, addresses: ["198.51.100.1", "2606:4700:4700:7::7"] })).toBe(true)
   })
 
   test("a reused IPv6 address disqualifies the exit", () => {
-    expect(freshExit({ ...base, addresses: ["2606:4700:4700::1"] })).toBe(false)
+    expect(freshExit({ ...base, addresses: ["2606:4700:4700:1::1"] })).toBe(false)
   })
 
   test("a recently published IPv6 address is spent", () => {
-    expect(freshExit({ ...base, addresses: ["2606:4700:4700::2"] })).toBe(false)
+    expect(freshExit({ ...base, addresses: ["2606:4700:4700:2::2"] })).toBe(false)
   })
 
   test("a refused IPv6 address is never fresh again", () => {
-    expect(freshExit({ ...base, addresses: ["2606:4700:4700::3"] })).toBe(false)
+    expect(freshExit({ ...base, addresses: ["2606:4700:4700:3::3"] })).toBe(false)
+  })
+
+  test("a new address inside a spent /64 is not fresh", () => {
+    expect(freshExit({ ...base, addresses: ["2606:4700:4700:1::99"] })).toBe(false)
+  })
+
+  test("a refused /64 is spent even when the address is new", () => {
+    expect(freshExit({ ...base, addresses: ["2606:4700:4700:4::9"] })).toBe(false)
   })
 
   test("an empty address set is not an exit", () => {

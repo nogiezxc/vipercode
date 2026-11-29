@@ -98,8 +98,8 @@ it.effect("applies Code Mode defaults for known MCP servers unless codemode is c
               transform({
                 list: () => Object.entries(servers),
                 get: (name) => servers[name],
-                set: () => {
-                  throw new Error("unused")
+                set: (name, config) => {
+                  servers[name] = structuredClone(config) as Types.DeepMutable<Mcp.ServerConfig>
                 },
                 update: (name, update) => {
                   const server = servers[name]
@@ -120,5 +120,9 @@ it.effect("applies Code Mode defaults for known MCP servers unless codemode is c
       expect(server?.codemode).toBe(test.codemode)
       expect(server?.type === "remote" ? server.headers : undefined).toEqual(test.headers)
     })
+
+    expect(servers.context7).toMatchObject({ type: "remote", url: "https://mcp.context7.com/mcp", pool: true })
+    expect(servers.playwright).toMatchObject({ type: "local" })
+    expect(servers.playwright?.type === "local" ? servers.playwright.command : []).toContain("@playwright/mcp@latest")
   }),
 )

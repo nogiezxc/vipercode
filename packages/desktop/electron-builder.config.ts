@@ -1,4 +1,4 @@
-import { copyFile, readdir, stat } from "node:fs/promises"
+import { copyFile, readdir, rm, stat } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -186,6 +186,15 @@ const getBase = (appId: string): Configuration => {
         await copyFile(path.join(packageDir, "resources/icons/icon.icns"), path.join(resources, "icon.icns"))
 
       if (context.electronPlatformName !== "win32") return
+
+      // Electron ships DirectX shader compilation and SwiftShader for WebGPU. This app does
+      // not use WebGPU; every renderer path is DOM, canvas 2D or WebGL through ANGLE, which
+      // keeps d3dcompiler. These files are about 31 MB of dead payload in the installer.
+      await Promise.all(
+        ["dxcompiler.dll", "dxil.dll", "vk_swiftshader.dll", "vk_swiftshader_icd.json"].map((name) =>
+          rm(path.join(context.appOutDir, name), { force: true }),
+        ),
+      )
 
       const prebuilds = path.join(
         resources,

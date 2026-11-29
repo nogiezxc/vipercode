@@ -119,6 +119,19 @@ export function ipv6Network(ip: string): string {
     .join(":")
 }
 
+/**
+ * The /64 a provider usually rate-limits. WARP moves the lower 64 bits per registration,
+ * so two addresses in one /64 share a provider bucket even when the full address differs.
+ */
+export function ipv6Subnet(ip: string): string {
+  const value = parseIpv6(ip)
+  if (!value) return ""
+  return value
+    .slice(0, 4)
+    .map((group) => group.toString(16))
+    .join(":")
+}
+
 /** Every address that identifies this exit. This build publishes IPv6 only. */
 export function traceAddresses(trace: Pick<EgressTrace, "ip" | "ipv4" | "ipv6">): string[] {
   return [...new Set([trace.ipv6, trace.ip].map((ip) => ip.trim()).filter(isIpv6Address))]
@@ -175,12 +188,11 @@ export type ProviderVerdict = {
 /**
  * The maximum number of visible recovery attempts shown in the session status.
  *
- * Raised from fifteen when the retry path stopped rebuilding the tunnel on every failure: a
- * cheap resend costs about a second, and fifteen of them spent the whole chain in under a
- * minute while the free window stayed shut. Sixty covers roughly two minutes of trying before
- * the chain rests and re-arms.
+ * The visible counter is no longer a stopping condition. Rotation runs until it finds a
+ * publishable exit; this ceiling only keeps an absurd stored value from overflowing the
+ * status label and the settings field.
  */
-export const RECOVERY_ATTEMPT_MAX = 60
+export const RECOVERY_ATTEMPT_MAX = 9_999
 
 /** The provider check is pinned to DeepSeek: the free lane is the one that runs out first. */
 export const DEEPSEEK_PROVIDER_ENDPOINT = "https://opencode.ai/inference/openai/v1/chat/completions"
@@ -240,9 +252,8 @@ export const infiniteDefaults: InfiniteSettings = {
   autoJailbreak: true,
   // Two seconds: the same repeated limit line should buy one rotation, not a ten-second wait.
   cooldownMs: 2_000,
-  // Six addresses is enough to find a fresh exit; fifteen was a grind that could spend two
-  // minutes registering against a pool that was not going to hand out a clean one.
-  tries: 6,
+  // Zero means no address cap: keep registering and rotating until a valid egress appears.
+  tries: 0,
   // A rotation that has not landed in 45s is not going to: the hunt now fails fast and
   // lets the re-probe cadence take over instead of holding the session hostage.
   rotateTimeoutMs: 45_000,
@@ -258,7 +269,7 @@ export const infiniteDefaults: InfiniteSettings = {
 /** Bounds for every numeric setting, so a hand-edited config cannot wedge the engine. */
 export const infiniteBounds = {
   cooldownMs: [0, 600_000],
-  tries: [1, RECOVERY_ATTEMPT_MAX],
+  tries: [0, RECOVERY_ATTEMPT_MAX],
   rotateTimeoutMs: [5_000, 300_000],
   probeTimeoutMs: [1_000, 60_000],
 } as const satisfies Record<string, readonly [number, number]>

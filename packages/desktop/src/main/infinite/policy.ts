@@ -9,7 +9,9 @@
  */
 import { dirname } from "node:path"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { ipv6Network, isGlobalIpv6, type ProviderVerdict } from "../../shared/infinite"
+import { ipv6Network, ipv6Subnet, isGlobalIpv6, type ProviderVerdict } from "../../shared/infinite"
+
+export { ipv6Subnet }
 
 /** What a provider answer does to the address it was asked about. */
 export type Gate =
@@ -58,17 +60,24 @@ export function freshExit(input: {
   readonly exits: readonly string[]
   readonly burned: ReadonlySet<string>
   readonly burnedPrefixes?: ReadonlySet<string>
+  readonly burnedSubnets?: ReadonlySet<string>
 }): boolean {
   // A private, link-local or documentation address is not an exit. Filtering here keeps
   // the engine from rotating onto an address no provider could ever have seen.
   const addresses = input.addresses.filter(isGlobalIpv6)
   if (addresses.length === 0) return false
+  const subnet = (ip: string) => ipv6Subnet(ip)
+  const sharesSubnet = (ip: string, other: readonly string[]) =>
+    other.some((value) => subnet(value) !== "" && subnet(value) === subnet(ip))
   return addresses.every(
     (ip) =>
       !input.from.includes(ip) &&
       !input.exits.includes(ip) &&
+      !sharesSubnet(ip, input.from) &&
+      !sharesSubnet(ip, input.exits) &&
       !input.burned.has(ip) &&
-      !input.burnedPrefixes?.has(ipv6Prefix(ip)),
+      !input.burnedPrefixes?.has(ipv6Prefix(ip)) &&
+      !input.burnedSubnets?.has(ipv6Subnet(ip)),
   )
 }
 

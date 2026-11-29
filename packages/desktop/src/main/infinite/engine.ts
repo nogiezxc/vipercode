@@ -36,6 +36,7 @@ import {
   freshExit,
   gateVerdict,
   ipv6Prefix,
+  ipv6Subnet,
   patchPasses,
   patchStrategy,
   resolveHunt,
@@ -77,6 +78,8 @@ const ROTATE_FLOOR_MS = 1_200
 const BURNED_LIMIT = 64
 /** Refused networks cost more than addresses, so fewer of them are remembered. */
 const BURNED_PREFIX_LIMIT = 24
+/** Refused /64s. One more level than the /48 ledger, because providers bucket on /64. */
+const BURNED_SUBNET_LIMIT = 128
 /**
  * The burn policy the saved ledger was written under.
  *
@@ -233,6 +236,7 @@ export class InfiniteEngine extends EventEmitter {
   #burned = new Set<string>()
   /** Networks a refused exit belonged to. A new registration inside one is not fresh. */
   #burnedPrefixes = new Set<string>()
+  #burnedSubnets = new Set<string>()
   #rotating: Promise<RotateResult> | null = null
   /** When the last rotation started, so the cooldown floor is measured from a real rotation. */
   #rotateAt = 0
@@ -318,6 +322,19 @@ export class InfiniteEngine extends EventEmitter {
                 : [],
             )
           : new Set()
+      this.#burnedSubnets =
+        raw.burnedPolicy === BURN_POLICY
+          ? new Set(
+              Array.isArray(raw.burnedSubnets)
+                ? raw.burnedSubnets
+                    .filter(
+                      (value): value is string =>
+                        typeof value === "string" && /^[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){3}$/i.test(value),
+                    )
+                    .slice(0, BURNED_SUBNET_LIMIT)
+                : [],
+            )
+          : new Set()
       const sessions = raw.sessionExits as Record<string, unknown> | undefined
       if (sessions && typeof sessions === "object") {
         for (const [session, list] of Object.entries(sessions)) {
@@ -356,6 +373,7 @@ export class InfiniteEngine extends EventEmitter {
         sessionExits: Object.fromEntries(this.#sessionExits),
         burned: [...this.#burned],
         burnedPrefixes: [...this.#burnedPrefixes],
+        burnedSubnets: [...this.#burnedSubnets],
         burnedPolicy: BURN_POLICY,
         history: this.#history,
         lastRecovery: this.#lastRecovery,
@@ -569,14 +587,17 @@ export class InfiniteEngine extends EventEmitter {
     this.#provider = null
     this.#emit()
 
-    const attempts = Math.max(1, this.#settings.tries)
+    // Zero is the unlimited setting: address registrations continue until a clean or held
+    // exit appears. The caller's abort signal and disposal still stop the loop.
+    const unlimited = this.#settings.tries <= 0
+    const attempts = unlimited ? Number.POSITIVE_INFINITY : Math.max(1, this.#settings.tries)
     let lastError = ""
     let clean: { endpoint: string; trace: Trace } | null = null
     let held: { endpoint: string; trace: Trace } | null = null
 
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       const deadline = started + this.#settings.rotateTimeoutMs
-      if (attempt > 1 && Date.now() > deadline) {
+      if (!unlimited && attempt > 1 && Date.now() > deadline) {
         lastError = target + ": no clean exit inside " + Math.round(this.#settings.rotateTimeoutMs / 1_000) + "s"
         break
       }
@@ -869,22 +890,26 @@ export class InfiniteEngine extends EventEmitter {
     const sessionSpent = Boolean(this.#session) && this.#usedInSession(outcome.trace.ip)
     const sessionNetwork =
       Boolean(this.#session) &&
-      attempt <= 2 &&
-      (this.#sessionExits.get(this.#session) ?? []).some((ip) => ipv6Prefix(ip) === network)
+      (this.#sessionExits.get(this.#session) ?? []).some(
+        (ip) =>
+          ipv6Prefix(ip) === network ||
+          (ipv6Subnet(ip) !== "" && ipv6Subnet(ip) === ipv6Subnet(outcome.trace.ip)),
+      )
 
     if (
       sameHead ||
       sameNetwork ||
       sessionSpent ||
       sessionNetwork ||
-      // Only the address is a hard guard. A WARP /48 hands out a new upper word on almost
-      // every bounce, so refusing a whole network on one refusal would reject the fresh exit
-      // the rotation just produced and pay for a registration instead of publishing it.
+      // The provider buckets IPv6 by /64. A new suffix inside a spent /64 shares that
+      // bucket, so freshExit rejects the subnet as well as the exact address and the /48.
       !freshExit({
         addresses,
         from: fromAddresses,
         exits: this.#exits,
         burned: this.#burned,
+        burnedPrefixes: this.#burnedPrefixes,
+        burnedSubnets: this.#burnedSubnets,
       })
     ) {
       return {
@@ -1017,7 +1042,7 @@ export class InfiniteEngine extends EventEmitter {
       this.#cycleWindow = now
       this.#cycles = 0
     }
-    if (this.#cycles >= CYCLES_PER_EVENT) {
+    if (this.#settings.tries > 0 && this.#cycles >= CYCLES_PER_EVENT) {
       this.#parkReprobe()
       return
     }
@@ -1048,7 +1073,7 @@ export class InfiniteEngine extends EventEmitter {
   async #reprobeOnce() {
     if (this.#disposed) return this.#stopReprobe()
     this.#reprobes += 1
-    if (this.#reprobes > REPROBE_MAX) return this.#stopReprobe()
+    if (this.#settings.tries > 0 && this.#reprobes > REPROBE_MAX) return this.#stopReprobe()
 
     // Every round is a fresh patch, not just a wait: a pool turnover or a reset allowance
     // clears for a new identity even when the parked one stays refused.
@@ -1203,6 +1228,12 @@ export class InfiniteEngine extends EventEmitter {
         if (oldest === undefined) break
         this.#burnedPrefixes.delete(oldest)
       }
+      this.#burnedSubnets.add(ipv6Subnet(ip))
+      while (this.#burnedSubnets.size > BURNED_SUBNET_LIMIT) {
+        const oldest = this.#burnedSubnets.values().next().value
+        if (oldest === undefined) break
+        this.#burnedSubnets.delete(oldest)
+      }
     }
   }
 
@@ -1277,7 +1308,9 @@ export function sanitizeSettings(input: unknown): InfiniteSettings {
       ...infiniteBounds.cooldownMs,
       fallback.cooldownMs,
     ),
-    tries: clampInt(Number(raw.tries), ...infiniteBounds.tries, fallback.tries),
+    // Six was the old default, not a choice. Stored installs move to uncapped rotation; a
+    // deliberately different cap is kept.
+    tries: clampInt(Number(raw.tries) === 6 ? fallback.tries : Number(raw.tries), ...infiniteBounds.tries, fallback.tries),
     rotateTimeoutMs: clampInt(Number(raw.rotateTimeoutMs), ...infiniteBounds.rotateTimeoutMs, fallback.rotateTimeoutMs),
     probeTimeoutMs: clampInt(Number(raw.probeTimeoutMs), ...infiniteBounds.probeTimeoutMs, fallback.probeTimeoutMs),
     resume: raw.resume !== false,

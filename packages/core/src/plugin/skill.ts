@@ -11,14 +11,18 @@ import { Config } from "../config.js"
 import os from "os"
 import opencodeContent from "./skill/opencode.md" with { type: "text" }
 import reportContent from "./skill/report.md" with { type: "text" }
+import codeModeAgentsContent from "./skill/code-mode-agents.md" with { type: "text" }
 
 export const OpencodeContent = opencodeContent
 export const ReportContent = reportContent
+export const CodeModeAgentsContent = codeModeAgentsContent
 
 export const OpencodeDescription =
   "Use this skill for any question about OpenCode itself, including how OpenCode works, using or configuring it, migrating from V1 to V2, troubleshooting it, developing plugins or integrations, using the OpenCode SDK, clients, server, or API, and contributing to the OpenCode codebase. Also use it for OpenCode agents, commands, skills, tools, permissions, MCP servers, providers, models, themes, keybinds, formatters, the CLI, TUI, desktop app, and web app."
 const REPORT_DESCRIPTION =
   "Use when the user wants to report an opencode issue or bug. Collect standard diagnostics, add user-specific reproduction context, and publish the issue with GitHub CLI."
+export const CODE_MODE_AGENTS_DESCRIPTION =
+  "Use for software work in Code Mode: batching tool calls in one program, keeping the timeline clean, using subagents for broad reconnaissance, and verifying with Context7 docs and Playwright browser checks. Load this before multi-step coding, debugging, refactoring or UI verification."
 
 export const Plugin = define({
   id: "opencode.skill",
@@ -41,6 +45,15 @@ export const Plugin = define({
           description: REPORT_DESCRIPTION,
           path: AbsolutePath.make("skill://report/SKILL.md"),
           content: reportContent,
+        }),
+      )
+      editor.add(
+        Skill.Info.make({
+          id: Skill.ID.make("code-mode-agents"),
+          name: Skill.Name.make("Code Mode agents"),
+          description: CODE_MODE_AGENTS_DESCRIPTION,
+          path: AbsolutePath.make("skill://code-mode-agents/SKILL.md"),
+          content: CodeModeAgentsContent,
         }),
       )
     })
