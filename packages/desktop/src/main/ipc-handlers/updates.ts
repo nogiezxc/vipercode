@@ -8,7 +8,7 @@ export const updateHandlers = UpdateRpcs.toLayer(
       UpdateGetState: () => Effect.sync(updaterState),
       UpdateCheck: () => Effect.tryPromise(() => checkForUpdates()).pipe(Effect.orDie),
       UpdateDownload: () => Effect.tryPromise(() => downloadUpdate()).pipe(Effect.orDie),
-      UpdateInstall: () => Effect.sync(() => installUpdate()),
+      UpdateInstall: () => Effect.sync(() => void installUpdate()),
     })
   }),
 )

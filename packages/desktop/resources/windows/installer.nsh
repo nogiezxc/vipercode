@@ -20,6 +20,16 @@
       !ifdef UNINSTALL_REGISTRY_KEY_2
         DeleteRegValue SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY_2}" UninstallString
       !endif
+      ; The old shortcuts still point at the executable in the shared directory, which this
+      ; install deletes. Clear them in both shell contexts so an older per-machine icon and a
+      ; newer per-user one cannot end up side by side with the same name.
+      SetShellVarContext current
+      Delete "$DESKTOP\${SHORTCUT_NAME}.lnk"
+      Delete "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
+      SetShellVarContext all
+      Delete "$DESKTOP\${SHORTCUT_NAME}.lnk"
+      Delete "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
+      SetShellVarContext current
     ${EndIf}
     StrCpy $INSTDIR "$R0\${APP_ID}"
   ${EndIf}

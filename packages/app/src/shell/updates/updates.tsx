@@ -149,6 +149,8 @@ export function UpdatePanel(props: { status: UpdateStatus | undefined; onChange:
   const dialog = useDialog()
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | undefined>(undefined)
+  const [copied, setCopied] = createSignal(false)
+  const [saved, setSaved] = createSignal<string | undefined>(undefined)
 
   const api = () => platform.updates
   // The sheet owns its state: progress and the hash arrive as events, and a prop captured at
@@ -186,14 +188,46 @@ export function UpdatePanel(props: { status: UpdateStatus | undefined; onChange:
       case "available":
         return void run(() => api()!.download())
       case "ready":
+        // The window quits on a successful install, so closing the sheet first only hides the
+        // error when the installer refuses to start.
         return void run(async () => {
           await api()!.install()
-          return { ...current, state: "ready" }
-        }, true)
+          return current
+        })
       case "downloading":
         return undefined
       default:
         return void run(() => api()!.check())
+    }
+  }
+
+  const details = () => {
+    const current = status()
+    return [
+      "Vipercode update failed",
+      `installed: ${platform.version ?? "unknown"}`,
+      `target: ${current?.version ?? "unknown"}`,
+      `state: ${current?.state ?? "unknown"}`,
+      `error: ${error() ?? current?.error ?? "unknown"}`,
+    ].join("\n")
+  }
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(details())
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Clipboard access can be denied; Export diagnostics still carries the same log.
+    }
+  }
+
+  const diagnostics = async () => {
+    try {
+      const path = await platform.exportDebugLogs?.()
+      if (path) setSaved(path)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause))
     }
   }
 
@@ -261,7 +295,29 @@ export function UpdatePanel(props: { status: UpdateStatus | undefined; onChange:
           </Show>
 
           <Show when={error() ?? status()?.error}>
-            {(message) => <p data-slot="update-error">{message()}</p>}
+            {(message) => (
+              <>
+                <p data-slot="update-error">{message()}</p>
+                <div data-slot="update-actions">
+                  <Button variant="ghost" onClick={copy}>
+                    {copied() ? "Copied" : "Copy details"}
+                  </Button>
+                  <Show when={platform.exportDebugLogs}>
+                    <Button variant="ghost" onClick={diagnostics}>
+                      Export diagnostics
+                    </Button>
+                  </Show>
+                </div>
+              </>
+            )}
+          </Show>
+
+          <Show when={saved()}>
+            {(path) => (
+              <p data-slot="update-saved">
+                Saved to <code>{path()}</code>
+              </p>
+            )}
           </Show>
         </section>
       </DialogBody>

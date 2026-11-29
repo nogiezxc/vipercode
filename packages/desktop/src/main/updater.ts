@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { createReadStream, existsSync } from "node:fs"
 import path from "node:path"
 import { app } from "electron"
+import log from "electron-log/main.js"
 // electron-updater is CommonJS and defines `autoUpdater` through a getter on `exports`, which Node's
 // named-export detection cannot see. A named ESM import of it throws at module load and takes the
 // whole main bundle with it, so read the property off the module object instead.
@@ -25,6 +26,8 @@ const FIRST_CHECK_MS = 5_000
 
 let status: UpdateStatus = { state: "idle" }
 let started = false
+// The installer electron-updater downloaded, kept so an install can prove the bytes still exist.
+let downloaded: string | undefined
 
 export function updaterState() {
   return status
@@ -76,6 +79,13 @@ function failed(error: string): UpdateStatus {
   return status.version === undefined ? { state: "error", error } : { state: "error", version: status.version, error }
 }
 
+/** Logs the cause with its stack and returns the one line the update sheet shows. */
+function failure(context: string, cause: unknown): UpdateStatus {
+  const error = cause instanceof Error ? cause : new Error(String(cause))
+  log.error(`updater: ${context}`, { message: error.message, stack: error.stack })
+  return failed(error.message || "The update failed. Open the log for details.")
+}
+
 export function startUpdater() {
   if (started) return
 
@@ -101,7 +111,11 @@ export function startUpdater() {
     publish(downloading(version, Math.max(0, Math.min(100, progress.percent))))
   })
   autoUpdater.on("update-downloaded", (info) => {
+    downloaded = info.downloadedFile
+
     const next: UpdateStatus = { ...available(info), state: "ready" }
+
+    log.info("updater: downloaded", { version: info.version, file: downloaded })
     publish(next)
     // The hash is read from the bytes on disk, not from the feed: it is the installer the user
     // will run, and the window prints it so the file can be checked outside the app too.
@@ -111,13 +125,18 @@ export function startUpdater() {
       })
       .catch(() => undefined)
   })
-  autoUpdater.on("error", (cause) =>
-    publish(
-      (cause instanceof Error ? cause.message : String(cause)).includes("app-update.yml")
-        ? { state: "unsupported" }
-        : failed(cause instanceof Error ? cause.message : String(cause)),
-    ),
-  )
+  autoUpdater.on("error", (cause) => {
+    const text = cause instanceof Error ? cause.message : String(cause)
+
+    // A missing feed is a packaging fact, not a failed update.
+    if (text.includes("app-update.yml")) {
+      publish({ state: "unsupported" })
+
+      return
+    }
+
+    publish(failure("event", cause))
+  })
 
   publish({ state: "idle" })
 
@@ -143,7 +162,11 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
     // The feed can disappear between the check above and electron-updater's own read of it: an
     // unpacked build is often replaced in place while it runs. That is a missing feed, not a
     // failed update, so it reports the same state an unpacked install starts in.
-    publish(text.includes("app-update.yml") ? { state: "unsupported" } : failed(text))
+    if (text.includes("app-update.yml")) {
+      publish({ state: "unsupported" })
+    } else {
+      publish(failure("check", cause))
+    }
   }
 
   return status
@@ -162,12 +185,13 @@ export async function downloadUpdate(): Promise<UpdateStatus> {
 
   if (status.state !== "available") return status
 
+  log.info("updater: downloading", { version: status.version })
   publish(downloading(status.version, 0))
 
   try {
     await autoUpdater.downloadUpdate()
   } catch (cause) {
-    publish(failed(cause instanceof Error ? cause.message : String(cause)))
+    publish(failure("download", cause))
   }
 
   return status
@@ -190,10 +214,27 @@ export async function sha256File(file: string | undefined): Promise<string | und
  * Starts the downloaded installer. NSIS runs it silently and relaunches the app; electron-updater never
  * resolves the call, so nothing here waits for one.
  */
-export function installUpdate() {
-  if (status.state !== "ready") return
+export function installUpdate(): UpdateStatus {
+  if (status.state !== "ready") return status
 
-  // Silent install, then the installer relaunches the app on the new version. The window goes away
-  // for the length of the copy and comes back updated; no wizard, no manual restart.
-  autoUpdater.quitAndInstall(true, true)
+  // The updater reports a download as ready before it proves the file survived antivirus or a
+  // cleanup pass. A missing installer used to quit the app and leave the user with a dead shortcut.
+  if (!downloaded || !existsSync(downloaded)) {
+    log.error("updater: installer missing", { file: downloaded })
+    publish(failed("The downloaded installer is gone. Check for updates again."))
+
+    return status
+  }
+
+  log.info("updater: installing", { version: status.version, file: downloaded })
+
+  try {
+    // Silent install, then the installer relaunches the app on the new version. The window goes away
+    // for the length of the copy and comes back updated; no wizard, no manual restart.
+    autoUpdater.quitAndInstall(true, true)
+  } catch (cause) {
+    publish(failure("install", cause))
+  }
+
+  return status
 }
