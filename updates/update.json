@@ -4,27 +4,27 @@
   "channel": "latest",
   "version": "2.2.19",
   "tag": "v2.2.19",
-  "publishedAt": "2026-11-30T09:23:22.487Z",
+  "publishedAt": "2026-11-30T09:35:34.095Z",
   "repo": "nogiezxc/vipercode",
   "platform": "win32-x64",
   "notes": "## 2.2.19\n\n- Code Mode now documents the tool surface it actually exposes: `read`, `write`, `edit`, `grep`, `glob`, `shell`, `skill`, and `subagent` are direct calls, while only catalog and MCP tools go inside `execute` with `search(...)`. The old wording sent file tools into the program and looked for a `tools.search` object that does not exist.\n- A typed `@skill` or `/skill` reference is honoured even when the client sends only text, a display name or a trigger command is resolved to its canonical skill ID, and Code Mode can carry two ranked catalog skills instead of one.\n- Egress now treats the free usage cap as per exit, the model OpenHop verified: every fresh WARP IPv6 /64 gets its own free messages, so a refused /64 is burned and the hunt continues without a rotation ceiling until the provider answers on a clean one. The /48 stays a half-rotation guard, not a burn scope, so a new /64 inside a region already used is still eligible. Only an explicit account, workspace, Go or budget cap parks the lane.\n- Auto-continue no longer waits on a day-long hold for a free-limit refusal and no longer shows the parked reset title while it is rotating; it keeps the recovery chain live and returns to the queue as soon as the new exit is proven. The true account hold still waits for its reset clock.\n- A single unlimited hunt now settles inside the configured rotation window instead of looping forever on spent networks, so the panel cannot sit on \"Rotating\" with nothing left to resume. The chain starts the next hunt immediately.\n- A successful rotation keeps the stable WARP proxy endpoint and no longer restarts the sidecar, so the window, transitions and auto-continue stay live while the exit changes underneath them. Snapshots are coalesced in both processes, the status is one fixed-height line, and the phase pulse yields to reduced-motion.\n- Every rotation now closes the sidecar's pooled tunnels through a stable loopback proxy, so the next request leaves by the new /64 instead of reusing a socket that still exits through the refused peer. The proxy port stays fixed; only its sockets are dropped, which is why the client process and its animations survive the exit change.",
   "installer": {
     "name": "Vipercode-Setup-2.2.19.exe",
-    "size": 205981609,
-    "sha256": "6976052476cefd47da0b5bbc4d245951b6058aed8fbe204e75838924624856e6",
-    "sha512": "SZ5Y9AU0+KhxATdyZDyLE6eAK+oCKfeq3KZhbjyGrXse4htOjXJs2KBxhAxWJ/0nnYLAbup2AA7vs0tk2/0rQg==",
+    "size": 205981721,
+    "sha256": "fc0299e6da2b35d5e7c879cf153eebad247a155fff049ce4852f899f2dec53bc",
+    "sha512": "gnDpDbt0ZjbvM48qmsyt6RNaG1826MZPc+nJYEfASV3LPLZ7VKI1GC2eThsLsQhGKhWihbcatfMm/BC/3TpB0w==",
     "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.19/Vipercode-Setup-2.2.19.exe"
   },
   "blockmap": {
     "name": "Vipercode-Setup-2.2.19.exe.blockmap",
-    "size": 217277,
-    "sha256": "b934d53618b8ee942f7a143f1b7e49b71bece5e59dce82cca0786d3babbd6e3f",
-    "sha512": "ayWUKmn7HCQ1GfF/PM34kCGJ97TnGmjLN2jU+FC+gd40dgZa4/n5AQeN2BQuvEytbByo7yts4U7UIatktXuLsw==",
+    "size": 217233,
+    "sha256": "7c8f547c233fa3996edd0ffef5417fa950870ae96634752ee4ab343edc757e4f",
+    "sha512": "2AD4Kwr25UhRAZAKG5omR20K4OD99syFACKkoRflDC+hGddPX2xzCaHvBizwQrPh06EFl7QGhFm4yzQnHFdtTQ==",
     "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.19/Vipercode-Setup-2.2.19.exe.blockmap"
   },
   "feed": {
     "file": "latest.yml",
-    "sha512": "iKpu1DgjnJxAh7hPC1TgQCMvIK/QWKVUCgNguB8x3XxWC6KIOcQdNOmO7HMMDekhl8VqAJeHnqCYSuHdiR5kCw==",
+    "sha512": "gnDpDbt0ZjbvM48qmsyt6RNaG1826MZPc+nJYEfASV3LPLZ7VKI1GC2eThsLsQhGKhWihbcatfMm/BC/3TpB0w==",
     "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.19/latest.yml"
   },
   "verify": {
