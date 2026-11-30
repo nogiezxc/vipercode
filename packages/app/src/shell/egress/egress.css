@@ -239,6 +239,10 @@
   grid-column: span 2;
 }
 
+[data-slot="egress-readout"] > div[data-slot="egress-endpoint"] {
+  grid-column: span 2;
+}
+
 /* Wide windows: three short columns beat two tall ones, so the readout and the
    sections under it fit the dialog instead of ending in a cut row. */
 @media (min-width: 1000px) {
@@ -246,6 +250,8 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  /* The endpoint keeps two columns, so colo fills the third beside it. Spanning it
+     the whole width left colo alone in a row with two empty cells beside it. */
   [data-slot="egress-readout"] > div[data-slot="egress-wide"] {
     grid-column: span 3;
   }

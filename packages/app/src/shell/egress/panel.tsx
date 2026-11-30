@@ -166,7 +166,7 @@ export function EgressPanel() {
                   <dt>Colo</dt>
                   <dd>{current().trace?.colo || "unknown"}</dd>
                 </div>
-                <div data-slot="egress-wide">
+                <div data-slot="egress-endpoint">
                   <dt>Endpoint</dt>
                   <dd data-slot="egress-mono">{current().endpoint || "not registered"}</dd>
                 </div>
