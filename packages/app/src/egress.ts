@@ -90,8 +90,9 @@ const prefix = (text: string) => parseIpv6(text)!
  *
  * Rejected: unspecified, loopback, ULA (fc00::/7), link-local (fe80::/10),
  * site-local (fec0::/10), multicast (ff00::/8), documentation (2001:db8::/32),
- * 6to4 (2002::/16), Teredo (2001::/32) and NAT64 (64:ff9b::/96). None of those can
- * be an exit a provider sees, and a ULA in the ledger would burn a private range.
+ * 6to4 (2002::/16), Teredo (2001::/32), benchmarking (2001:2::/48), the deprecated
+ * and v2 ORCHID blocks (2001:10::/28, 2001:20::/28) and NAT64 (64:ff9b::/96). None of
+ * those can be an exit a provider sees, and a ULA in the ledger would burn a private range.
  */
 export function isGlobalIpv6(ip: string): boolean {
   const value = parseIpv6(ip)
@@ -105,6 +106,9 @@ export function isGlobalIpv6(ip: string): boolean {
   if (inPrefix(value, prefix("2001:db8::"), 32)) return false
   if (inPrefix(value, prefix("2002::"), 16)) return false
   if (inPrefix(value, prefix("2001::"), 32)) return false
+  if (inPrefix(value, prefix("2001:2::"), 48)) return false
+  if (inPrefix(value, prefix("2001:10::"), 28)) return false
+  if (inPrefix(value, prefix("2001:20::"), 28)) return false
   if (inPrefix(value, prefix("64:ff9b::"), 96)) return false
   return inPrefix(value, prefix("2000::"), 3)
 }
@@ -250,14 +254,19 @@ export type InfiniteSettings = {
 export const infiniteDefaults: InfiniteSettings = {
   autoRecover: true,
   autoJailbreak: true,
-  // Two seconds: the same repeated limit line should buy one rotation, not a ten-second wait.
-  cooldownMs: 2_000,
-  // Zero means no address cap: keep registering and rotating until a valid egress appears.
+  // The engine already paces itself: a hop starts the moment the previous one settles, and
+  // the retry ladder is bounded by rotateTimeoutMs. A standing cooldown only added dead time.
+  cooldownMs: 0,
+  // Zero is the unlimited setting, and the rotation budget is what bounds the hunt: a
+  // reconnect, two full bounces and one registration all fit inside it. A healthy network
+  // leaves on the first rung in well under a second.
   tries: 0,
-  // A rotation that has not landed in 45s is not going to: the hunt now fails fast and
-  // lets the re-probe cadence take over instead of holding the session hostage.
-  rotateTimeoutMs: 45_000,
-  probeTimeoutMs: 6_000,
+  // A ceiling for a bad network, not the normal duration: the rungs are 0.8s, 3.4s, 3.4s and
+  // 4.7s on this bench, so a hunt that has to walk the whole ladder still lands inside it.
+  rotateTimeoutMs: 15_000,
+  // The trace probe is two HTTPS requests through the tunnel. One second measured fine here
+  // and fails on a slow line, which read as 'no WARP IPv6 exit' on a tunnel that was healthy.
+  probeTimeoutMs: 4_000,
   resume: true,
   watchLimits: true,
   verifyProvider: true,
@@ -271,7 +280,7 @@ export const infiniteBounds = {
   cooldownMs: [0, 600_000],
   tries: [0, RECOVERY_ATTEMPT_MAX],
   rotateTimeoutMs: [5_000, 300_000],
-  probeTimeoutMs: [1_000, 60_000],
+  probeTimeoutMs: [500, 60_000],
 } as const satisfies Record<string, readonly [number, number]>
 
 /** What a rotation reports back to the caller. */

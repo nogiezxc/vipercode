@@ -16,14 +16,17 @@ export function VipercodeEgress() {
   const dialog = useDialog()
   const language = useLanguage()
   const [busy, setBusy] = createSignal(false)
-  const [started, setStarted] = createSignal(0)
-  const [tick, setTick] = createSignal(0)
+  // The elapsed counter is a plain number outside the reactive graph. Keeping the start
+  // stamp in a signal made the effect that owns the interval re-run on its own write, so the
+  // interval was torn down and rebuilt on the first tick and the count restarted at zero.
+  const [elapsed, setElapsed] = createSignal(0)
   const [now, setNow] = createSignal(Date.now())
+  let mark = 0
+  let timer: ReturnType<typeof setInterval> | undefined
 
   const engine = () => platform.egress
   const state = () => engine()?.state()
   const working = () => state()?.phase === "probing" || state()?.phase === "rotating"
-  const elapsed = () => (started() ? Math.max(0, Math.floor((tick() - started()) / 1000)) : 0)
 
   // The limit clock belongs to the provider, not to the rotation. Keep a slow wall clock so
   // the line disappears when the account window actually clears, not on the next engine emit.
@@ -60,19 +63,28 @@ export function VipercodeEgress() {
     return { text: "Waiting for the WARP route", tone: "idle" }
   }
 
+  // One interval, started when a rotation starts and cleared when it settles. Reading the
+  // phase is the only tracked read here; the writes never feed back into it.
   createEffect(() => {
     if (!working()) {
-      setStarted(0)
+      if (timer) clearInterval(timer)
+      timer = undefined
+      mark = 0
+      setElapsed(0)
       return
     }
 
-    if (!started()) {
-      setStarted(Date.now())
-      setTick(Date.now())
+    if (!mark) mark = Date.now()
+    if (!timer) {
+      timer = setInterval(() => {
+        if (mark) setElapsed(Math.floor((Date.now() - mark) / 1000))
+      }, 1000)
     }
+  })
 
-    const timer = setInterval(() => setTick(Date.now()), 1000)
-    onCleanup(() => clearInterval(timer))
+  onCleanup(() => {
+    if (timer) clearInterval(timer)
+    timer = undefined
   })
 
   const rotate = async () => {

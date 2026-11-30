@@ -950,11 +950,16 @@ export class InfiniteEngine extends EventEmitter {
    */
   async #huntOnce(from: Trace | null, attempt: number): Promise<Attempt> {
     const strategy = patchStrategy(attempt)
-    // Bounces first: no Cloudflare API call, a new exit in about half a second, and a fault
-    // on the registration endpoint cannot strand the tunnel. Five consecutive bounces were
-    // measured at 0.4-0.65s with a different address each time. The registration path is the
-    // last attempt only, for the rare daemon that hands back the same network three times.
-    const rotated = await this.warp.rotate(patchPasses(strategy), attempt <= 3 ? "bounce" : "register")
+    // Three rungs, cheapest first. Measured on this bench: a plain reconnect 0.4s, the full
+    // bounce (key rotation + endpoint reset) 2.7s, a re-registration 4.7s. Attempt one takes
+    // the reconnect; attempt two escalates only because the reconnect kept the network;
+    // attempt three keeps the bounce; the registration is the last resort for a daemon that
+    // hands back the same network three times running.
+    const rotated = await this.warp.rotate(
+      patchPasses(strategy),
+      attempt <= 3 ? "bounce" : "register",
+      attempt > 1,
+    )
     if (!rotated.ok) return { kind: "failed", error: rotated.error, limited: false }
     const endpoint = this.warp.endpoint
     const published = this.#laneProxy.endpoint || endpoint
@@ -962,7 +967,12 @@ export class InfiniteEngine extends EventEmitter {
     const deepseek = isDeepSeekProvider(this.#settings.providerEndpoint, this.#settings.providerModel)
     if (deepseek || strategy === 1) cycleIdentity({ varyUa: strategy === 1 || attempt > 1, deepseek })
 
-    const outcome = await probe(endpoint, this.#settings.probeTimeoutMs)
+    // The witness has to come from the path requests actually take. A socket pooled through
+    // the stable proxy still leaves by the old peer, so the pool is dropped first; the probe
+    // then opens a fresh tunnel, and the address it reports is the address the next request
+    // uses. Probing the raw daemon port instead reported a fresh exit the app never had.
+    this.#laneProxy.reset()
+    const outcome = await probe(published, this.#settings.probeTimeoutMs)
     if (!outcome.ok) return { kind: "failed", error: outcome.error, limited: false }
 
     if (!guardIpv6Trace(outcome.trace)) {
@@ -991,8 +1001,11 @@ export class InfiniteEngine extends EventEmitter {
     // already seen. A bounce costs half a second, so demanding a new /48 is cheap.
     const network = ipv6Prefix(outcome.trace.ip)
     const recent = this.#exits.slice(0, 2).map((ip) => ipv6Prefix(ip))
-    const head = (ip: string) => ip.split(":").slice(0, 2).join(":")
-    const sameHead = attempt === 1 && Boolean(from) && head(outcome.trace.ip) === head(from!.ip)
+    // The old /32 rule is gone on purpose. Every WARP exit is inside 2a09:bac0::/29, and
+    // 2a09:bac5 covers the whole pool this client is handed, so demanding a different head
+    // failed attempt one almost every time and burned a second bounce for nothing. The /48
+    // is the unit Cloudflare actually reassigns per handshake, and the /64 guard below is
+    // the one the provider buckets by.
     const sameNetwork =
       attempt <= 3 && Boolean(from) && (network === ipv6Prefix(from!.ip) || recent.includes(network))
 
@@ -1009,7 +1022,6 @@ export class InfiniteEngine extends EventEmitter {
       )
 
     if (
-      sameHead ||
       sameNetwork ||
       sessionSpent ||
       sessionNetwork ||
@@ -1029,15 +1041,13 @@ export class InfiniteEngine extends EventEmitter {
         error:
           "attempt " +
           attempt +
-          (sameHead
-            ? " kept the prefix "
-            : sameNetwork
-              ? " stayed on the network "
-              : sessionSpent
-                ? " returned an exit this session used "
-                : sessionNetwork
-                  ? " stayed on a network this session used "
-                  : " returned a spent exit ") +
+          (sameNetwork
+            ? " stayed on the network "
+            : sessionSpent
+              ? " returned an exit this session used "
+              : sessionNetwork
+                ? " stayed on a network this session used "
+                : " returned a spent exit ") +
           addresses.join(", "),
         limited: false,
       }
@@ -1355,6 +1365,11 @@ export class InfiniteEngine extends EventEmitter {
   async dispose() {
     this.#disposed = true
     this.#stopReprobe()
+    // The daemon this process spawned is ours to stop. Leaving it behind pins a tunnel and
+    // a registration that the next launch would fight over, and it holds ~100 MB for a
+    // window that is already gone.
+    this.warp.stopDaemon()
+    this.#laneProxy.close()
     this.removeAllListeners()
   }
 

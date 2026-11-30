@@ -67,6 +67,8 @@
   padding: 0 20px 18px;
   overflow-y: auto;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
 .egress-panel > [data-slot="egress-notice"] {
@@ -237,6 +239,18 @@
   grid-column: span 2;
 }
 
+/* Wide windows: three short columns beat two tall ones, so the readout and the
+   sections under it fit the dialog instead of ending in a cut row. */
+@media (min-width: 1000px) {
+  [data-slot="egress-readout"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  [data-slot="egress-readout"] > div[data-slot="egress-wide"] {
+    grid-column: span 3;
+  }
+}
+
 [data-slot="egress-readout"] dd[data-tone="ok"] {
   color: var(--v2-state-fg-success);
 }
@@ -244,6 +258,15 @@
 [data-slot="egress-mono"] {
   font-family: var(--v2-font-family-code);
   font-size: 11px !important;
+}
+
+/* The live rotation clock. Tabular figures keep the width fixed while it counts. */
+[data-slot="egress-elapsed"] {
+  margin-inline-end: 6px;
+  font-family: var(--v2-font-family-code);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--v2-text-text-muted);
 }
 
 [data-slot="egress-sub"] {

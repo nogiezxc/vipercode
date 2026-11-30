@@ -2,33 +2,33 @@
   "schema": 1,
   "app": "Vipercode",
   "channel": "latest",
-  "version": "2.2.19",
-  "tag": "v2.2.19",
-  "publishedAt": "2026-11-30T09:45:19.867Z",
-  "repo": "nogiezxc/vipercode",
+  "version": "2.2.20",
+  "tag": "v2.2.20",
+  "publishedAt": "2026-11-30T21:42:42.959Z",
+  "repo": "nogiezxc/ViperCode",
   "platform": "win32-x64",
-  "notes": "## 2.2.19\n\n- Code Mode now documents the tool surface it actually exposes: `read`, `write`, `edit`, `grep`, `glob`, `shell`, `skill`, and `subagent` are direct calls, while only catalog and MCP tools go inside `execute` with `search(...)`. The old wording sent file tools into the program and looked for a `tools.search` object that does not exist.\n- A typed `@skill` or `/skill` reference is honoured even when the client sends only text, a display name or a trigger command is resolved to its canonical skill ID, and Code Mode can carry two ranked catalog skills instead of one.\n- Egress now treats the free usage cap as per exit, the model OpenHop verified: every fresh WARP IPv6 /64 gets its own free messages, so a refused /64 is burned and the hunt continues without a rotation ceiling until the provider answers on a clean one. The /48 stays a half-rotation guard, not a burn scope, so a new /64 inside a region already used is still eligible. Only an explicit account, workspace, Go or budget cap parks the lane.\n- Auto-continue no longer waits on a day-long hold for a free-limit refusal and no longer shows the parked reset title while it is rotating; it keeps the recovery chain live and returns to the queue as soon as the new exit is proven. The true account hold still waits for its reset clock.\n- A single unlimited hunt now settles inside the configured rotation window instead of looping forever on spent networks, so the panel cannot sit on \"Rotating\" with nothing left to resume. The chain starts the next hunt immediately.\n- A successful rotation keeps the stable WARP proxy endpoint and no longer restarts the sidecar, so the window, transitions and auto-continue stay live while the exit changes underneath them. Snapshots are coalesced in both processes, the status is one fixed-height line, and the phase pulse yields to reduced-motion.\n- Every rotation now closes the sidecar's pooled tunnels through a stable loopback proxy, so the next request leaves by the new /64 instead of reusing a socket that still exits through the refused peer. The proxy port stays fixed; only its sockets are dropped, which is why the client process and its animations survive the exit change.",
+  "notes": "## 2.2.20\n\n- Dictation works again. The helper wired its recognizer events through .NET delegates, and PowerShell raises those on the recognizer's own thread, which has no runspace: the process died the moment audio arrived, so the microphone looked connected and never produced a word. Events are now registered with `Register-ObjectEvent`, the helper survives the first hypothesis, and a synthesized WAV now ends in a final result instead of a crash.\n- Rotation climbs a cheap-first ladder: attempt 1 is a plain reconnect (0.4-0.8 s measured), attempts 2 and 3 are the full bounce with key rotation and endpoint reset (2.7-3.8 s), and only attempt 4 spends a fresh registration (4.7 s). Each rung is only taken when the previous one handed back a network this session already used.\n- The old /32 guard is gone. Every WARP exit sits inside `2a09:bac0::/29` and the client is handed addresses from `2a09:bac5`, so demanding a different head rejected nearly every first bounce and paid for a second one. The /48 and /64 guards decide what counts as a new exit, and the hunt is bounded by the rotation budget rather than an attempt cap.\n- The witness now asks through the lane proxy the app actually uses, after that proxy drops its pooled tunnels. The address the panel prints is the address the next request leaves from, not one the daemon held while the app kept a socket in the old peer. That is the fix for a rotation that reported a new IPv6 exit while the provider still saw the previous one.\n- The bundled Cloudflare WARP client is discovered and started from `resources/warp`, so rotation works on a machine with no system-wide WARP install and no Windows service. A daemon that answers is reused and never restarted, its health is cached for a minute so a rotation is not paying a status round trip before every verb, and the one this process spawned is stopped on exit.\n- Realtime stays live through a rotation: the published lane endpoint is the stable loopback proxy, so the window, its transitions and auto-continue keep running while the exit changes underneath them.\n- Egress panel: the clock ticks once a second only while a rotation runs, the header shows how long the current rotation has taken, the wide layout reads the exit in three columns so no row is cut off at the bottom of the dialog, and the route history keeps a scroll gutter and a full-address tooltip.\n- 90% scaling: the Windows caption controls are reserved in CSS pixels as 138 divided by the zoom factor, so at 90% the tab strip stops underneath the buttons, and the titlebar row clears the 44 DIP native overlay at every zoom level.\n- The updater refuses anything that is not strictly newer than the installed build. A private feed keeps the newest *published* release, and a local installer can be ahead of it, so 2.2.20 was being offered a download of 2.2.19. That release is now ignored at check, download and stage time.\n- Memory: the dictation helper starts on the first microphone press and shuts down after a minute idle, which takes its ~80 MB out of a session that never dictates; the WARP daemon is stopped with the window instead of being left behind.",
   "installer": {
-    "name": "Vipercode-Setup-2.2.19.exe",
-    "size": 205981823,
-    "sha256": "7a1bd0b159c8b8d3760cadb64ca9d07205428eecb956848efeffd33785566816",
-    "sha512": "l3DU1tMF+zATPHHppEPN1laKGM4FPL6fZO+nFu/asP6Rvxiaj9V5RD/gJRQRqqTVWceFihdgWqdLn2/m/8G3vQ==",
-    "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.19/Vipercode-Setup-2.2.19.exe"
+    "name": "Vipercode-Setup-2.2.20.exe",
+    "size": 286236424,
+    "sha256": "9078f8f0a19402629d6ea89ec9c6f82c2c43061eb9412ceaf2bdfc29bc5237cc",
+    "sha512": "iFyOQKoSbkycnngDKqbgfR/yEHj/oEC1BwX3/DdlxtPb0E0Aj07Hyr1eVIE0Vw98Lb6sVQX79hf7H0D6JewYqA==",
+    "url": "https://github.com/nogiezxc/ViperCode/releases/download/v2.2.20/Vipercode-Setup-2.2.20.exe"
   },
   "blockmap": {
-    "name": "Vipercode-Setup-2.2.19.exe.blockmap",
-    "size": 217316,
-    "sha256": "26e1a44531eafa03fb02ea32b7c895b2213ec58f991371b94db1354c880e6b2a",
-    "sha512": "p4mA9pBTP4dJxN+pY9jEoH8mfq6xetR1RFaOIPyr7UD91KpuAsU0JE+Vjx0uQqLguQvkLUe13Ls1yEAMTsErAg==",
-    "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.19/Vipercode-Setup-2.2.19.exe.blockmap"
+    "name": "Vipercode-Setup-2.2.20.exe.blockmap",
+    "size": 301448,
+    "sha256": "bbef9236019d2a3e7bb4350ce617a8c63452474bcde98f041bcdf7a9824eb1d9",
+    "sha512": "9JXHiKdvK22STESN4xcqwnaXMW0z1ss05GjN+O0VL7ggspLLnXPOqOyBGq0U4JhYYvkzjq+GlTFjagWkdO2PHg==",
+    "url": "https://github.com/nogiezxc/ViperCode/releases/download/v2.2.20/Vipercode-Setup-2.2.20.exe.blockmap"
   },
   "feed": {
     "file": "latest.yml",
-    "sha512": "l3DU1tMF+zATPHHppEPN1laKGM4FPL6fZO+nFu/asP6Rvxiaj9V5RD/gJRQRqqTVWceFihdgWqdLn2/m/8G3vQ==",
-    "url": "https://github.com/nogiezxc/vipercode/releases/download/v2.2.19/latest.yml"
+    "sha512": "iFyOQKoSbkycnngDKqbgfR/yEHj/oEC1BwX3/DdlxtPb0E0Aj07Hyr1eVIE0Vw98Lb6sVQX79hf7H0D6JewYqA==",
+    "url": "https://github.com/nogiezxc/ViperCode/releases/download/v2.2.20/latest.yml"
   },
   "verify": {
-    "sha256": "Get-FileHash .\\Vipercode-Setup-2.2.19.exe -Algorithm SHA256",
-    "sha512": "Get-FileHash .\\Vipercode-Setup-2.2.19.exe -Algorithm SHA512"
+    "sha256": "Get-FileHash .\\Vipercode-Setup-2.2.20.exe -Algorithm SHA256",
+    "sha512": "Get-FileHash .\\Vipercode-Setup-2.2.20.exe -Algorithm SHA512"
   }
 }

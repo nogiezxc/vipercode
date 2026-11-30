@@ -132,6 +132,10 @@ test("shared packaging defaults", async () => {
     { from: "resources/", to: "", filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"] },
     // The opt-in instruction sheet ships beside the asar, not inside it.
     { from: "resources/auto-jb", to: "auto-jb" },
+    // The dictation helper is a PowerShell script, and PowerShell reads it from a path.
+    { from: "resources/speech", to: "speech" },
+    // The bundled WARP client runs as a child process from a real path.
+    { from: "resources/warp", to: "warp" },
     // Inert local preset data. Empty by default; entries are user-supplied.
     { from: "../../presets.json", to: "presets.json" },
     { from: "../../community-presets.json", to: "community-presets.json" },

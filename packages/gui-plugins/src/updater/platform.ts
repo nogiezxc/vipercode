@@ -25,7 +25,10 @@ export const make = Effect.fn("Updater.platform")(function* (channel: string) {
   updateClient.channel = "latest"
   updateClient.requestHeaders = { "User-Agent": userAgent }
   updateClient.allowPrerelease = false
-  updateClient.allowDowngrade = true
+  // electron-updater is one object per process and the desktop shell configures it too. Allowing a
+  // downgrade here let a feed that lags the installed build pull an older installer and stage it,
+  // so the two sides now agree: only a strictly newer release is ever a target.
+  updateClient.allowDowngrade = false
   updateClient.autoDownload = false
   updateClient.autoInstallOnAppQuit = process.platform === "darwin"
   yield* Effect.logInfo("auto updater configured", {

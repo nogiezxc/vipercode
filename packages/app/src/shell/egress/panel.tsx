@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
+import { For, Show, createEffect, createSignal, onCleanup } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
@@ -35,15 +35,31 @@ export function EgressPanel() {
   const [dirty, setDirty] = createSignal(false)
   const [busy, setBusy] = createSignal<string | null>(null)
   const [notice, setNotice] = createSignal<Notice | null>(null)
-  // Rotation rows and the session clock read as relative time; a slow tick keeps them honest
-  // without re-running the engine or re-rendering on every frame.
-  const [tick, setTick] = createSignal(0)
+  // Rotation rows and the session clock read as relative time. The tick is one second only
+  // while a rotation is running, because that is the only moment a stale second is visible;
+  // idle panels wake every five seconds instead of sixty times a minute.
+  const [clock, setClock] = createSignal(Date.now())
+  const [elapsed, setElapsed] = createSignal(0)
+  const working = () => busy() !== null || state()?.phase === "rotating" || state()?.phase === "probing"
+  let mark = 0
 
-  const timer = setInterval(() => setTick((value) => value + 1), 5_000)
-  onCleanup(() => clearInterval(timer))
+  createEffect(() => {
+    if (!working()) {
+      mark = 0
+      setElapsed(0)
+      return
+    }
+    if (!mark) mark = Date.now()
+  })
 
-  // Every relative time reads this, so one signal wakes all of them together.
-  const clock = createMemo(() => (tick(), Date.now()))
+  createEffect(() => {
+    const fast = working()
+    const timer = setInterval(() => {
+      setClock(Date.now())
+      if (mark) setElapsed(Date.now() - mark)
+    }, fast ? 1_000 : 5_000)
+    onCleanup(() => clearInterval(timer))
+  })
 
   // A settings change from another window replaces the draft only when the reader has not
   // started editing: a save elsewhere must not overwrite a half-typed value here.
@@ -116,6 +132,9 @@ export function EgressPanel() {
         <section data-slot="egress-section" data-pane="now">
           <header data-slot="egress-section-head">
             <h3>Now</h3>
+            <Show when={working() && elapsed() > 0}>
+              <span data-slot="egress-elapsed">{duration(elapsed())}</span>
+            </Show>
             <span data-slot="egress-phase-pill" data-phase={state()?.phase ?? "idle"}>
               {state() ? phaseLabel(state()!) : "connecting"}
             </span>
@@ -249,7 +268,10 @@ export function EgressPanel() {
                 {(record) => (
                   <li data-ok={record.ok ? "" : undefined}>
                     <span data-slot="egress-history-lane">{laneLabel(record.lane)}</span>
-                    <span data-slot="egress-history-route">
+                    <span
+                      data-slot="egress-history-route"
+                      title={`${record.from || "new"} → ${record.to || "none"}`}
+                    >
                       {record.from || "new"} → {record.to || "none"}
                     </span>
                     <span data-slot="egress-history-meta">

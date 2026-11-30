@@ -70,6 +70,29 @@ function releaseNotes(info: UpdateInfo) {
   return trimmed ? trimmed.slice(0, 4_000) : undefined
 }
 
+/**
+ * True when `candidate` is a later release than `current`.
+ *
+ * The private feed keeps the newest published release, which is not always the newest installed
+ * build: a local installer can be ahead of the release page, and a cached download can outlive the
+ * version that fetched it. Installing that file would roll the app backwards, so nothing that is
+ * not strictly newer is ever offered, downloaded or staged.
+ */
+function isNewer(candidate: string, current: string) {
+  const parse = (value: string) => value.split("-")[0]!.split(".").map((part) => Number.parseInt(part, 10) || 0)
+  const left = parse(candidate)
+  const right = parse(current)
+
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    const next = left[index] ?? 0
+    const now = right[index] ?? 0
+
+    if (next !== now) return next > now
+  }
+
+  return false
+}
+
 function available(info: UpdateInfo): UpdateStatus {
   const notes = releaseNotes(info)
   // `optionalKey` rejects an explicit undefined, so the key is omitted instead of set to undefined.
@@ -160,7 +183,19 @@ export function startUpdater() {
   autoUpdater.allowDowngrade = false
 
   autoUpdater.on("checking-for-update", () => publish({ state: "checking" }))
-  autoUpdater.on("update-available", (info) => publish(available(info)))
+  autoUpdater.on("update-available", (info) => {
+    if (!isNewer(info.version, app.getVersion())) {
+      log.info("updater: release is not newer than the installed build", {
+        release: info.version,
+        installed: app.getVersion(),
+      })
+      publish({ state: "up-to-date", checkedAt: Date.now() })
+
+      return
+    }
+
+    publish(available(info))
+  })
   autoUpdater.on("update-not-available", () => publish({ state: "up-to-date", checkedAt: Date.now() }))
   autoUpdater.on("download-progress", (progress: ProgressInfo) => {
     const version = status.version
@@ -168,6 +203,17 @@ export function startUpdater() {
     publish(downloading(version, Math.max(0, Math.min(100, progress.percent))))
   })
   autoUpdater.on("update-downloaded", (info) => {
+    if (!isNewer(info.version, app.getVersion())) {
+      log.info("updater: discarding an installer that is not newer", {
+        release: info.version,
+        installed: app.getVersion(),
+      })
+      downloaded = undefined
+      publish({ state: "up-to-date", checkedAt: Date.now() })
+
+      return
+    }
+
     downloaded = info.downloadedFile
 
     const next: UpdateStatus = { ...available(info), state: "ready" }
@@ -242,6 +288,12 @@ export async function downloadUpdate(): Promise<UpdateStatus> {
   if (status.state !== "available") await checkForUpdates()
 
   if (status.state !== "available") return status
+
+  if (!status.version || !isNewer(status.version, app.getVersion())) {
+    publish({ state: "up-to-date", checkedAt: Date.now() })
+
+    return status
+  }
 
   log.info("updater: downloading", { version: status.version })
   publish(downloading(status.version, 0))

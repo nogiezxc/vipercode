@@ -16,6 +16,10 @@ out/
 dist
 dist-node
 
+# The bundled Cloudflare WARP client is downloaded for a release build, never committed:
+# 145 MB of vendor binaries with their own licence.
+packages/desktop/resources/warp/
+
 # The engine binary is fetched during the build and must never be committed.
 packages/desktop/resources/opencode-cli
 packages/desktop/resources/opencode-cli.exe

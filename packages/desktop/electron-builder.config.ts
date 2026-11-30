@@ -150,6 +150,10 @@ const getBase = (appId: string): Configuration => {
       // The local dictation helper. PowerShell cannot read a script from inside the asar, so it is
       // copied next to it and run from a real path.
       { from: "resources/speech", to: "speech" },
+      // The bundled Cloudflare WARP client (warp-cli.exe, warp-svc.exe and the DLLs beside
+      // them). It runs as a child process, so it has to be a real files on disk rather than an
+      // entry inside the asar. Kept loose for that reason and found via process.resourcesPath.
+      { from: "resources/warp", to: "warp" },
       // Inert local preset data. Empty by default; entries are user-supplied.
       {
         from: "../../presets.json",

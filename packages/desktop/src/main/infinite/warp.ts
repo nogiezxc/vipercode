@@ -13,7 +13,8 @@
  * WARP is built in: the official client is fetched and installed by the lane itself the
  * first time it is needed, so no external install step exists.
  */
-import { closeSync, openSync, writeSync } from "node:fs"
+import { spawn, type ChildProcess } from "node:child_process"
+import { closeSync, existsSync, openSync, writeSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { run } from "./exec"
@@ -41,6 +42,12 @@ const CONNECT_TIMEOUT_MS = 25_000
  * When it has not settled in this long the tunnel is not coming back on its own, and the
  * rotation falls through to a registration instead of holding the panel on "rotating".
  */
+/**
+ * A quick hop skips the key rotation and endpoint reset, so the handshake is a plain
+ * reconnect: measured at 0.4s here, against 2.7s for the full bounce. The shorter budget
+ * only has to cover a reconnect that is already in progress.
+ */
+const QUICK_CONNECT_TIMEOUT_MS = 4_000
 const BOUNCE_CONNECT_TIMEOUT_MS = 6_000
 
 /** Cloudflare sometimes answers registration new with this transient daemon/API fault. */
@@ -48,7 +55,26 @@ export function isWarpApiFailure(text: string) {
   return /failed to (?:communicate with|contact) the warp api/i.test(text)
 }
 
+/**
+ * Where the client that ships with this build lives.
+ *
+ * The installer carries Cloudflare's own warp-cli.exe and warp-svc.exe under
+ * extraResources, so a rotation never depends on the machine having WARP installed — and
+ * never opens a UAC prompt mid-session. A dev checkout resolves the same folder through
+ * the workspace or an explicit override.
+ */
+function bundleDirectories(): string[] {
+  const candidates = [
+    process.env.VIPERCODE_WARP_DIR,
+    join(process.resourcesPath ?? "", "warp"),
+    join(process.cwd(), "packages", "desktop", "resources", "warp"),
+    join(process.cwd(), "resources", "warp"),
+  ]
+  return candidates.filter((candidate): candidate is string => !!candidate && existsSync(candidate))
+}
+
 const CANDIDATES = [
+  ...bundleDirectories().map((directory) => join(directory, "warp-cli.exe")),
   "C:\\Program Files\\Cloudflare\\Cloudflare WARP\\warp-cli.exe",
   "C:\\Program Files (x86)\\Cloudflare\\Cloudflare WARP\\warp-cli.exe",
   "/Applications/Cloudflare WARP.app/Contents/Resources/warp-cli",
@@ -85,6 +111,8 @@ export class Warp {
   #bootstrapping: Promise<void> | null = null
   #port = 40000
   #rotations = 0
+  #daemon: ChildProcess | null = null
+  #daemonDeadline = 0
 
   get port() {
     return this.#port
@@ -136,10 +164,85 @@ export class Warp {
     return this.#bootstrapping
   }
 
+  /**
+   * Start the daemon this build ships when nothing is answering.
+   *
+   * A packaged app runs the client from extraResources, so there is no Windows service to
+   * fall back on: if warp-svc is not running, every verb answers 'Unable to connect to the
+   * CloudflareWARP service' and the lane can never rotate. The daemon is spawned once and
+   * reused for the life of the process; a daemon that answers is never replaced, because
+   * killing it mid-handshake is what leaves a half-written registration behind.
+   */
+  async #ensureDaemon(): Promise<void> {
+    if (process.platform !== "win32") return
+    if (this.#daemon && !this.#daemon.killed) return
+    if (Date.now() < this.#daemonDeadline) return
+
+    const directory = bundleDirectories()[0]
+    if (!directory) return
+    const service = join(directory, "warp-svc.exe")
+    if (!existsSync(service)) return
+
+    const binary = await this.find()
+    if (!binary) return
+
+    const status = await run(binary, ["--accept-tos", "status"], { timeoutMs: CONTROL_TIMEOUT_MS })
+    if (status.code === 0) {
+      // A daemon that answers — ours or the machine's own — is left alone for a minute so a
+      // rotation is not paying a status round trip before every verb.
+      this.#daemonDeadline = Date.now() + 60_000
+      return
+    }
+
+    // Only a missing service is ours to fix. Any other failure is a real answer from a
+    // daemon that is up, and spawning a second one would fight it for the registration.
+    const detail = status.stdout + " " + status.stderr
+    if (!/unable to connect|service|1056|1060|not running|rpc/i.test(detail)) return
+    // A failed start is not retried on every verb; the lockout keeps a broken binary from
+    // turning each rotation into a process spawn storm.
+    this.#daemonDeadline = Date.now() + 30_000
+
+    try {
+      const child = spawn(service, [], { cwd: directory, windowsHide: true, stdio: "ignore" })
+      child.once("exit", () => {
+        if (this.#daemon === child) this.#daemon = null
+      })
+      this.#daemon = child
+    } catch {
+      return
+    }
+
+    const deadline = Date.now() + 8_000
+    while (Date.now() < deadline) {
+      const again = await run(binary, ["--accept-tos", "status"], { timeoutMs: CONTROL_TIMEOUT_MS })
+      if (again.code === 0) {
+        this.#daemonDeadline = 0
+        return
+      }
+      await sleep(150)
+    }
+  }
+
+  /** Stop the daemon this process started. An installed service is never touched. */
+  stopDaemon() {
+    const child = this.#daemon
+    if (!child) return
+    this.#daemon = null
+    try {
+      child.kill()
+    } catch {}
+  }
+
   async #cli(args: readonly string[], timeoutMs: number) {
     const binary = await this.find()
     if (!binary) return { code: 127, stdout: "", stderr: "warp-cli not installed", timedOut: false }
-    return run(binary, ["--accept-tos", ...args], { timeoutMs })
+    // The first call after a cold boot pays one status round-trip; the next minute of calls
+    // returns on the deadline check without touching the service again.
+    if (!this.#daemon && Date.now() >= this.#daemonDeadline) await this.#ensureDaemon().catch(() => undefined)
+    const result = await run(binary, ["--accept-tos", ...args], { timeoutMs })
+    // A dead service is retried on the next verb instead of waiting out the minute.
+    if (/unable to connect|1056|1060|not running/i.test(result.stdout + result.stderr)) this.#daemonDeadline = 0
+    return result
   }
 
   async status(): Promise<WarpStatus> {
@@ -199,7 +302,7 @@ export class Warp {
    * waiting out the connect budget for it is the thirty-second stall the panel used to show.
    * The caller gets the reason in one local round-trip and repairs instead.
    */
-  async bounce(): Promise<{ ok: boolean; error: string }> {
+  async bounce(deep = true): Promise<{ ok: boolean; error: string }> {
     if (!(await this.find())) return { ok: false, error: "warp-cli not installed" }
     const before = await this.status()
     if (!before.connected && /registration/i.test(before.detail)) return { ok: false, error: "registration missing" }
@@ -208,15 +311,25 @@ export class Warp {
     // reconnect. The registration is kept, so no WARP API call is spent, but Cloudflare has
     // to negotiate a new peer session and hands the client a fresh IPv6 exit. Both verbs are
     // best-effort; an older client that lacks one still gets the disconnect/connect bounce.
-    await this.#cli(["tunnel", "rotate-keys"], CONTROL_TIMEOUT_MS)
-    await this.#cli(["tunnel", "endpoint", "reset"], CONTROL_TIMEOUT_MS)
+    // A plain reconnect is the cheap rung: measured at 0.4s, and Cloudflare usually hands
+    // the new peer session a different /48. Rotating keys and clearing a pinned endpoint
+    // costs another second and only earns its place when the same network came back, so
+    // the engine escalates into it instead of paying for it on every hop.
+    if (deep) {
+      await this.#cli(["tunnel", "rotate-keys"], CONTROL_TIMEOUT_MS)
+      await this.#cli(["tunnel", "endpoint", "reset"], CONTROL_TIMEOUT_MS)
+    }
     await this.#cli(["disconnect"], CONTROL_TIMEOUT_MS)
     const connected = await this.#cli(["connect"], CONNECT_TIMEOUT_MS)
     if (connected.code !== 0) return { ok: false, error: firstLine(connected.stderr) || `connect exited ${connected.code}` }
-    if (!(await this.#waitConnected(BOUNCE_CONNECT_TIMEOUT_MS))) {
+    const budget = deep ? BOUNCE_CONNECT_TIMEOUT_MS : QUICK_CONNECT_TIMEOUT_MS
+    if (!(await this.#waitConnected(budget))) {
       return { ok: false, error: "WARP did not report connected after a bounce" }
     }
     this.#rotations += 1
+    // Mode and proxy port are daemon settings that a reconnect does not change, so the
+    // cheap rung skips the two round-trips that re-assert them.
+    if (!deep) return { ok: true, error: "" }
     const prepared = await this.prepare(this.#port, false)
     return prepared ? { ok: false, error: prepared } : { ok: true, error: "" }
   }
@@ -244,12 +357,16 @@ export class Warp {
    * `new` failing because an old registration is "still around", is retried once after
    * a delete, because the daemon's own GC is not synchronous.
    */
-  async rotate(passes = 1, kind: "bounce" | "register" = "register"): Promise<{ ok: boolean; error: string }> {
+  async rotate(
+    passes = 1,
+    kind: "bounce" | "register" = "register",
+    deep = true,
+  ): Promise<{ ok: boolean; error: string }> {
     if (!(await this.find())) return { ok: false, error: "warp-cli not installed" }
 
     // A bounce never touches the WARP API, so Cloudflare's registration fault cannot strand
     // the tunnel, and it moves the exit in well under a second. It is the whole rotation.
-    if (kind === "bounce") return this.bounce()
+    if (kind === "bounce") return this.bounce(deep)
 
     // A patch can spend more than one registration. The second pass exists because the
     // daemon sometimes hands back a neighbouring address right after releasing one, so the

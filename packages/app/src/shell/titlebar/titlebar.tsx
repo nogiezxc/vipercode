@@ -94,12 +94,18 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement }; minima
   const minHeight = () => {
     if (mac()) return `${titlebarHeight / zoom()}px`
 
-    if (windows()) return `env(titlebar-area-height, ${windowsTitlebarHeight / Math.min(titlebarZoom(), 1)}px)`
+    // The native overlay is sized in DIP, so the row that must clear it is 44/zoom CSS px.
+    // max() keeps the frame honest even when the platform reports the env height in DIP.
+    if (windows())
+      return `max(env(titlebar-area-height, 0px), ${windowsTitlebarHeight / titlebarZoom()}px)`
 
     return undefined
   }
 
-  const windowsControlsWidth = () => `${windowsControlsBaseWidth / Math.max(titlebarZoom(), 1)}px`
+  // Caption buttons are 46 DIP each at every zoom; CSS pixels are DIP divided by the zoom
+  // factor. Dividing by max(zoom, 1) kept 138 CSS px at 90%, which is 124 DIP of reserved
+  // space for 138 DIP of buttons — the tab strip ran underneath them.
+  const windowsControlsWidth = () => `${windowsControlsBaseWidth / titlebarZoom()}px`
 
   let titlebarRow!: HTMLDivElement
 
@@ -189,8 +195,8 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement }; minima
         "min-height": minHeight(),
         // Keep native macOS traffic lights clear even when the desktop window is narrow.
         "padding-left": macTrafficLights() ? `${macTrafficLightsBaseWidth / zoom()}px` : 0,
-        width: windows() ? `env(titlebar-area-width, calc(100vw - ${windowsControlsWidth()}))` : undefined,
-        "max-width": windows() ? `env(titlebar-area-width, calc(100vw - ${windowsControlsWidth()}))` : undefined,
+        width: windows() ? `calc(100vw - ${windowsControlsWidth()})` : undefined,
+        "max-width": windows() ? `calc(100vw - ${windowsControlsWidth()})` : undefined,
         // Native Windows caption controls remain on the physical right in both writing directions.
         "margin-right": windows() ? "auto" : undefined,
       }}

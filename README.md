@@ -3,7 +3,7 @@
 Provider-agnostic desktop AI client. Nothing preconfigured, multi-lane egress, isolated sessions.
 
 [**Download**](https://github.com/nogiezxc/ViperCode/releases/latest) ·
-[Windows](https://github.com/nogiezxc/ViperCode/releases/download/v2.2.19/Vipercode-Setup-2.2.19.exe) ·
+[Windows](https://github.com/nogiezxc/ViperCode/releases/download/v2.2.20/Vipercode-Setup-2.2.20.exe) ·
 [All releases](https://github.com/nogiezxc/ViperCode/releases)
 
 Experimental builds: [VIPERCODE-EXPERIMENTAL](https://github.com/nogiezxc/VIPERCODE-EXPERIMENTAL).

@@ -17,6 +17,37 @@ let ready = false
 let pendingStart = false
 let active: WebContents | undefined
 let commandFile: string | undefined
+let idle: ReturnType<typeof setTimeout> | undefined
+
+// The helper holds the recogniser, its grammar, and a PowerShell runtime: 80 MB idle, which is
+// most of a window's worth for a feature used in bursts. It starts on the first press and shuts
+// itself down after a minute of silence, so a session that never dictates pays nothing for it.
+const IDLE_MS = 60_000
+
+function disarmIdle() {
+  if (idle) clearTimeout(idle)
+  idle = undefined
+}
+
+function armIdle() {
+  disarmIdle()
+  idle = setTimeout(() => {
+    idle = undefined
+    shutdown()
+  }, IDLE_MS)
+  idle.unref?.()
+}
+
+/** Ask the helper to exit. Kept separate so idle quit and app quit share one path. */
+function shutdown() {
+  if (!child) return
+  command("quit")
+  const running = child
+  child = undefined
+  ready = false
+  pendingStart = false
+  setTimeout(() => running.kill(), 1_000).unref()
+}
 
 function scriptPath() {
   const root = app.isPackaged ? process.resourcesPath : app.getAppPath()
@@ -72,8 +103,12 @@ function handle(line: string) {
   }
 
   if (message.type === "error") {
-    log.error("speech: recognizer error", { error: message.error })
-    publish({ error: message.error || "The microphone could not start." })
+    const text = message.error || ""
+    log.error("speech: recognizer error", { error: text })
+    // .NET raises a data-key exception when the machine has no default capture device. That is a
+    // missing microphone, not a broken helper, so it gets the sentence a user can act on.
+    const missing = /SetInputToDefaultAudioDevice|data item|no audio|0x80070490/i.test(text)
+    publish({ error: missing ? "No microphone found. Connect one and try dictating again." : text || "The microphone could not start." })
   }
 }
 
@@ -138,6 +173,7 @@ export function startSpeech(contents: WebContents) {
   }
 
   active = contents
+  disarmIdle()
   if (!child) prepareSpeech()
 
   if (ready) command("start")
@@ -148,11 +184,7 @@ export function stopSpeech(contents: WebContents) {
   if (active !== contents) return
   pendingStart = false
   if (ready) command("stop")
+  armIdle()
 }
 
-app.once("will-quit", () => {
-  if (!child) return
-  command("quit")
-  const running = child
-  setTimeout(() => running.kill(), 500).unref()
-})
+app.once("will-quit", shutdown)

@@ -28,7 +28,8 @@ export function createDesktopPlatform(api: ElectronAPI, windowState: DesktopWind
     windowID: windowState.id,
     ...createDesktopFiles(api, os),
     ...createDesktopStorage(api),
-    speech: createSpeechPlatform(api),
+    // Dictation runs on the Windows System.Speech engine only; other desktops get no mic.
+    ...(os === "windows" ? { speech: createSpeechPlatform(api) } : {}),
     exportDebugLogs: () => api.exportDebugLogs(),
     setForceFocus: (enabled) => api.setForceFocus(enabled),
     recordFatalRendererError: (error) => api.recordFatalRendererError(error),
