@@ -204,6 +204,12 @@ export class Warp {
     const before = await this.status()
     if (!before.connected && /registration/i.test(before.detail)) return { ok: false, error: "registration missing" }
 
+    // OpenHop's cheap hop: rotate the tunnel keys and clear any pinned endpoint before the
+    // reconnect. The registration is kept, so no WARP API call is spent, but Cloudflare has
+    // to negotiate a new peer session and hands the client a fresh IPv6 exit. Both verbs are
+    // best-effort; an older client that lacks one still gets the disconnect/connect bounce.
+    await this.#cli(["tunnel", "rotate-keys"], CONTROL_TIMEOUT_MS)
+    await this.#cli(["tunnel", "endpoint", "reset"], CONTROL_TIMEOUT_MS)
     await this.#cli(["disconnect"], CONTROL_TIMEOUT_MS)
     const connected = await this.#cli(["connect"], CONNECT_TIMEOUT_MS)
     if (connected.code !== 0) return { ok: false, error: firstLine(connected.stderr) || `connect exited ${connected.code}` }

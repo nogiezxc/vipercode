@@ -82,28 +82,20 @@ const LIMITED_PATTERNS: readonly RegExp[] = [
 ]
 
 /**
- * Wording that says the *identity* is spent, not the exit.
+ * Wording that says the *account* is spent, not the exit.
  *
- * The gateway says this in its own body: `FreeUsageLimitError`, the Go and workspace caps,
- * and the sentence "the free allowance is not per-exit" all describe an allowance attached to
- * the client fingerprint. `identity.ts` cycles that fingerprint; a new WARP address does not
- * touch it. Burning the address on this verdict is how every rotation used to end in Fault,
- * with the pool spent and the allowance unchanged.
+ * The free lane's `FreeUsageLimitError` is per internet address: the same model answers
+ * again from a new WARP address once an unspent one is found. Treating it as account-scoped
+ * was the bug that parked the app for a day while every fresh address was refused with the
+ * same sentence. Only an explicit account, workspace, Go or budget cap keeps the exit.
  */
 const IDENTITY_PATTERNS: readonly RegExp[] = [
-  /FreeUsageLimitError/i,
   /GoUsageLimitError/i,
   /BudgetLimitError/i,
-  /free usage limit/i,
   /free allowance is not per[- ]?exit/i,
   /account[- ]?scoped/i,
   /per[- ]?account/i,
   /workspace (?:cap|limit)/i,
-  /usage limit/i,
-  /quota (?:exceeded|exhausted|reached)/i,
-  /out of (?:credits|requests)/i,
-  /today's free messages/i,
-  /resets? (?:at|in|on)\b/i,
 ]
 
 /** A refusal that names no identity is a plain route limiter, and the exit owns it. */

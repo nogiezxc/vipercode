@@ -15,11 +15,33 @@ export function createEgressPlatform(api: ElectronAPI): EgressPlatform {
   const [state, setState] = createSignal<InfiniteState | undefined>(undefined)
   const [settings, setSettings] = createSignal<InfiniteSettings | undefined>(undefined)
 
-  const stop = api.onInfiniteChanged((next) => setState(next))
+  // The engine emits a whole snapshot for every phase and provider change. A rotation can
+  // produce several in one frame, and each one re-renders every egress reader. Coalesce them
+  // to the last snapshot in a frame so the pulse and the transcript keep animating at paint
+  // cadence instead of restarting work behind a burst of IPC.
+  let pending: InfiniteState | undefined
+  let frame = 0
   let disposed = false
+  const flush = () => {
+    frame = 0
+    const next = pending
+    pending = undefined
+    if (next && !disposed) setState(next)
+  }
+  const schedule = (next: InfiniteState) => {
+    pending = next
+    if (frame) return
+    frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame(flush) : (setTimeout(flush, 16) as unknown as number)
+  }
+  const stop = api.onInfiniteChanged(schedule)
   onCleanup(() => {
     disposed = true
     stop()
+    if (frame) {
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame)
+      else clearTimeout(frame)
+      frame = 0
+    }
   })
 
   // The first read can land before the desktop service has finished its own boot. Retry

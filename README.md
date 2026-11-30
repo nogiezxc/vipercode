@@ -3,7 +3,7 @@
 Provider-agnostic desktop AI client. Nothing preconfigured, multi-lane egress, isolated sessions.
 
 [**Download**](https://github.com/nogiezxc/ViperCode/releases/latest) ·
-[Windows](https://github.com/nogiezxc/ViperCode/releases/download/v2.2.18/Vipercode-Setup-2.2.18.exe) ·
+[Windows](https://github.com/nogiezxc/ViperCode/releases/download/v2.2.19/Vipercode-Setup-2.2.19.exe) ·
 [All releases](https://github.com/nogiezxc/ViperCode/releases)
 
 Experimental builds: [VIPERCODE-EXPERIMENTAL](https://github.com/nogiezxc/VIPERCODE-EXPERIMENTAL).
@@ -35,8 +35,10 @@ Artifacts land in `dist/desktop`.
 
 ## Recent changes
 
-- Code Mode agents is a built-in skill again, and prompts now auto-select it (plus one strongly matched catalog skill) when the wording is software work.
-- Egress rotation is uncapped by default: `0` attempts keeps registering until a valid exit appears. The IPv6 guard now refuses a reused `/64`, not just a reused full address.
+- Code Mode agents is a built-in skill, and prompts auto-select it plus up to two strongly matched catalog skills. The skill now documents the real split: file tools are direct calls, and only catalog/MCP tools go inside `execute`.
+- Egress treats the free usage cap as per exit, the way OpenHop verified it: a fresh WARP IPv6 address gets its own free messages, so a refused exit is burned and the hunt continues without a rotation ceiling until a working one appears. Only an explicit account, workspace, Go or budget cap pauses the lane.
+- A successful rotation reuses the stable WARP proxy endpoint instead of restarting the sidecar, so the window, transitions and auto-continue stay live while the exit changes underneath them. Snapshots are coalesced in both processes and the status is one fixed-height line.
+- Egress remains uncapped at `0` attempts for exit-scoped refusals. The IPv6 guard refuses a reused `/64`, not just a reused full address.
 - Context7 MCP (`https://mcp.context7.com/mcp`) and Microsoft Playwright MCP (`@playwright/mcp`) are registered on first run. Both can be edited or removed in the MCP sheet; `VIPERCODE_DISABLE_DEFAULT_MCP=1` skips them.
 - Timeline rows, assistant streaming, the send control, and the splash sequence always animate; the shell ignores the OS reduced-motion preference instead of dropping its transitions.
 - Settings cards, the sidebar, the inspector, and menus share one rounded radius scale, so the window reads as one glass surface.

@@ -66,6 +66,29 @@ export function createAutoContinue(session: SessionModel) {
   const recovery = () => platform.egress?.state()?.lastRecovery
   /** The last rotation attempt, held or clean; every rotation writes one. */
   const rotatedAt = () => platform.egress?.state()?.history?.[0]?.at ?? 0
+  /** The provider's own clock, when the engine has parked identity-scoped limits. */
+  const holdUntil = () => platform.egress?.state()?.holdUntil ?? 0
+
+  /**
+   * Park the session on the provider's reset clock. A standing account limit is not cleared
+   * by a resend or a new WARP exit, so continuing before it expires only burns another turn.
+   */
+  const parkUntil = (sessionID: string, hold: number) => {
+    updateRecovery(sessionID, "waiting", "account limit standing", hold || undefined)
+    const previous = timers.get(sessionID)
+    if (previous) clearTimeout(previous)
+    timers.delete(sessionID)
+    // A weekly window is longer than a timer should sleep, so the ceiling re-evaluates the
+    // hold instead of leaving the session parked with no timer at all.
+    const delay = Math.min(Math.max(hold + 5_000 - Date.now(), 5_000), RESUME_CEILING_MS)
+    const timer = setTimeout(() => {
+      timers.delete(sessionID)
+      attempts.delete(sessionID)
+      sinceRotate.delete(sessionID)
+      if (waiting.has(sessionID)) send(sessionID)
+    }, delay)
+    timers.set(sessionID, timer)
+  }
 
   const settle = (sessionID: string) => {
     finishRecovery(sessionID)
@@ -131,6 +154,11 @@ export function createAutoContinue(session: SessionModel) {
     while (Date.now() < deadline) {
       if (waiting.get(sessionID) !== failedAt) return
 
+      // The engine parks on a standing account limit instead of rotating. Resending would
+      // land on the same allowance, so the reset clock is the only release.
+      const hold = holdUntil()
+      if (hold > Date.now()) return parkUntil(sessionID, hold)
+
       // An attempt is enough: the sidecar already restarted on the new exit, and a held one
       // is still a fresh address the app has not tried.
       if (rotatedAt() > failedAt) break
@@ -147,7 +175,7 @@ export function createAutoContinue(session: SessionModel) {
    * Hand the limit to WARP as a recovery, while the renderer's own clock runs. rotate()
    * joins any rotation already in flight instead of spending a second registration.
    */
-  const drive = async (sessionID: string, failedAt: number) => {
+  const drive = async (sessionID: string, failedAt: number, free = false) => {
     if (driving.has(sessionID) || waiting.get(sessionID) !== failedAt) return
     driving.add(sessionID)
 
@@ -155,17 +183,27 @@ export function createAutoContinue(session: SessionModel) {
     // tunnel is rebuilt once every few failures and the rest are plain resends on the exit the
     // app already holds. Each rebuild costs four seconds and a registration; each resend costs
     // one request.
+    const hold = holdUntil()
+    if (hold > Date.now()) return parkUntil(sessionID, hold)
+
     const rounds = (sinceRotate.get(sessionID) ?? 0) + 1
     sinceRotate.set(sessionID, rounds)
-    if (rounds % ROTATE_EVERY !== 0) {
-      updateRecovery(sessionID, "waiting")
+    // The free lane is counted per address, so every resend on the same exit is a wasted
+    // request. Rotate before the next attempt; the other limit types keep the cheaper cadence.
+    if (!free && rounds % ROTATE_EVERY !== 0) {
+      // This is a short resend inside a rotation chain, not a parked account limit. Saying
+      // "waiting" here put the parked title on screen during every free-limit recovery.
+      updateRecovery(sessionID, "rotating")
       await sleep(RETRY_QUICK_MS)
       if (waiting.get(sessionID) === failedAt) send(sessionID)
       return
     }
 
     updateRecovery(sessionID, "rotating")
-    void platform.egress?.rotate("warp", true, sessionID).catch(() => undefined)
+    await platform.egress?.rotate("warp", true, sessionID).catch(() => undefined)
+    if (waiting.get(sessionID) !== failedAt) return
+    const parked = holdUntil()
+    if (parked > Date.now()) return parkUntil(sessionID, parked)
     await waitRotation(sessionID, failedAt)
   }
 
@@ -182,16 +220,22 @@ export function createAutoContinue(session: SessionModel) {
       timers.delete(sessionID)
 
       const detail = event.data.error.message || type
-      const provider = type === "provider.free-limit" || /deepseek|FreeUsageLimitError/i.test(detail) ? "DeepSeek free limit" : type
+      const free = type === "provider.free-limit" || /deepseek|FreeUsageLimitError/i.test(detail)
+      const provider = free ? "DeepSeek free limit" : type
       beginRecovery(
         sessionID,
         `${provider}: ${detail}`,
-        retryAfter !== undefined && retryAfter > 0 ? event.created + retryAfter : undefined,
+        // The free lane counts per internet address. A 15-hour Retry-After is the account
+        // window for the same address, not a reason to park: the engine is rotating exits.
+        free ? null : retryAfter !== undefined && retryAfter > 0 ? event.created + retryAfter : undefined,
       )
 
       platform.egress?.observe(type + " " + detail)
-      void drive(sessionID, event.created)
+      void drive(sessionID, event.created, free)
 
+      // A free-limit reset clock belongs to the address that failed. Scheduling a resume for
+      // it would fire hours later on a different exit; the rotation chain owns this case.
+      if (free) return
       if (retryAfter === undefined || retryAfter <= 0 || retryAfter > RESUME_CEILING_MS) return
       const timer = setTimeout(() => {
         timers.delete(sessionID)

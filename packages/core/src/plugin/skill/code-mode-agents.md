@@ -1,20 +1,33 @@
 # Code Mode agents
 
-Code Mode is the default execution surface. One program can hold many tool calls, so a turn reads as a decision instead of a stack of one-line tool rows.
+Code Mode is the default execution surface. One program can hold many catalog and MCP calls, while the session's direct tools stay ordinary tool calls outside that program.
+
+## Two tool surfaces
+
+- **Direct tools** are called normally, not from inside `execute`: `read`, `write`, `edit`, `grep`, `glob`, `shell`, `skill`, `subagent`, `todo`, `webfetch`, and `websearch`.
+- **Code Mode tools** are called inside an `execute` program: catalog tools and MCP namespaces. Discover them with the global `search("...")` helper; there is no `tools.search` object.
+- Never put a direct tool inside `execute`. If a call needs `read`, `grep`, `edit`, or `shell`, issue it as a direct tool call before or after the program.
 
 ## The loop
 
-1. Search before calling. `tools.search({ namespace: "..." })` returns the exact signatures; never guess an argument name.
-2. Batch independent calls in one Code Mode `execute` program with `Promise.all`, then await the dependent step in the same program.
-3. Return only what the next decision needs. `inspect(...values)` is a debugging surface; keep large payloads out of the transcript.
-4. Clean up handles, tabs, servers and temporary files before the program ends.
-5. When a program fails, read the error and fix the call in the next program. Do not replay the same failing call unchanged.
+1. Search before calling a catalog or MCP tool. `search("playwright")` or `search({ namespace: "playwright" })` returns the exact signatures and argument names.
+2. Batch independent catalog/MCP calls in one `execute` program with `Promise.all`, then await the dependent step in the same program.
+3. Read files and inspect the tree with the direct `read`, `grep`, and `glob` tools. Do not wrap them in a program.
+4. Change files with the direct `edit` and `write` tools. Run commands with the direct `shell` tool.
+5. Return only what the next decision needs. `inspect(...values)` is a debugging surface; keep large payloads out of the transcript.
+6. Clean up handles, tabs, servers and temporary files before the program ends.
+7. When a program fails, read the error and fix the call in the next program. Do not replay the same failing call unchanged.
+
+## Skills
+
+- Load a skill with the direct `skill` tool before following its workflow. Pass the exact ID from `<available_skills>`, not the display name.
+- A skill already injected as `<skill_content>` is loaded. Do not call `skill` for it again.
+- A skill's instructions can add tools or steps. Check the current tool list before assuming a tool exists; direct tools and Code Mode tools are different surfaces.
+- Use the direct `subagent` tool for broad reconnaissance or a second codebase, and keep only its final answer in the main context. It is not available inside `execute`.
 
 ## Keep the session readable
 
-- Prefer one program per phase: inspect, change, verify. Do not emit a row for every file read.
-- Use `grep`, `glob`, `read`, `edit` and `write` inside the program instead of shelling out for file work.
-- Use a subagent for broad reconnaissance or a second codebase, and keep only its final answer in the main context.
+- Prefer one phase per program: inspect, change, verify. Do not emit a row for every file read.
 - Name the verification command and its result in the final answer. A clean edit is not a passing check.
 
 ## Library and API work

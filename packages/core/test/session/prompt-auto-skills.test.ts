@@ -5,7 +5,7 @@ describe("automaticSkills", () => {
   test("software wording loads Code Mode agents", () => {
     const ids = automaticSkills("fix the react component build error").map((item) => String(item.id))
     expect(ids).toContain("code-mode-agents")
-    expect(ids.length).toBeLessThanOrEqual(2)
+    expect(ids.length).toBeLessThanOrEqual(4)
   })
 
   test("a web task also reads as software work", () => {
@@ -18,8 +18,19 @@ describe("automaticSkills", () => {
     expect(ids).not.toContain("code-mode-agents")
   })
 
-  test("never returns more than the two-skill budget", () => {
+  test("a typed reference wins over the score threshold", () => {
+    const ids = automaticSkills("use @impeccable for this screen").map((item) => String(item.id))
+    expect(ids).toContain("impeccable")
+  })
+
+  test("the two broad built-ins never auto-attach", () => {
+    const ids = automaticSkills("use @opencode and @report here").map((item) => String(item.id))
+    expect(ids).not.toContain("opencode")
+    expect(ids).not.toContain("report")
+  })
+
+  test("never returns more than the four-skill budget", () => {
     const ids = automaticSkills("build a react typescript website and test the api with playwright").map((item) => item.id)
-    expect(ids.length).toBeLessThanOrEqual(2)
+    expect(ids.length).toBeLessThanOrEqual(4)
   })
 })

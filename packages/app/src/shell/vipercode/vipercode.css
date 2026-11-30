@@ -617,35 +617,29 @@
   height: 12px;
 }
 
-[data-slot="vipercode-egress-watch"] {
-  display: -webkit-box;
+[data-slot="vipercode-egress-status"] {
+  min-height: 14px;
   margin: 0;
   overflow: hidden;
   color: var(--v2-text-text-faint);
   font-size: 10px;
   line-height: 1.35;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-[data-slot="vipercode-egress-limit"] {
-  margin: 0;
-  overflow: hidden;
+[data-slot="vipercode-egress-status"][data-tone="limit"] {
   color: var(--v2-state-fg-warning);
   font-family: var(--owl-font-mono);
   font-size: 9.5px;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-[data-slot="vipercode-egress-error"] {
-  margin: 0;
-  overflow: hidden;
+[data-slot="vipercode-egress-status"][data-tone="error"] {
   color: var(--v2-state-fg-danger);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+[data-slot="vipercode-egress-status"][data-tone="ok"] {
+  color: var(--v2-state-fg-success);
 }
 
 /* ── theme ────────────────────────────────────────────────────────────── */
@@ -775,6 +769,15 @@
 
 [data-slot="vipercode-rail-phase"][data-phase="error"] {
   background: var(--v2-state-fg-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="vipercode-phase-dot"][data-phase="probing"],
+  [data-slot="vipercode-phase-dot"][data-phase="rotating"],
+  [data-slot="vipercode-live-dot"][data-state="busy"],
+  [data-action="composer-submit"] [data-slot="owl-eyes"] path {
+    animation: none;
+  }
 }
 
 @keyframes vipercode-pulse {

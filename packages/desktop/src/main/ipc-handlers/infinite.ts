@@ -26,15 +26,42 @@ export const infiniteHandlers = InfiniteRpcs.toLayer(
     })
 
     // One subscription for the process: the engine emits a whole snapshot each time and
-    // every window draws it, so a window opened mid-rotation is never out of date.
-    const publish = (state: unknown) => {
+    // every window draws it, so a window opened mid-rotation is never out of date. The burst
+    // from a hunt (phase, provider, watch, health) is coalesced to the last snapshot at a
+    // paint-friendly cadence: the renderer only needs the final state, and 20 whole-state
+    // renders per rotation were what made the pulse and the session list stutter.
+    let queued: unknown
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const send = (state: unknown) => {
       for (const win of getMainWindows()) {
         if (win.isDestroyed() || win.webContents.isDestroyed()) continue
         emitIpcEvent(win.webContents, new InfiniteChanged({ state: state as never }))
       }
     }
+    const flush = () => {
+      timer = undefined
+      const state = queued
+      queued = undefined
+      if (state !== undefined) send(state)
+    }
+    const publish = (state: unknown) => {
+      queued = state
+      if (timer) return
+      timer = setTimeout(flush, 50)
+      timer.unref?.()
+    }
     engine.on("state", publish)
-    yield* Effect.addFinalizer(() => Effect.sync(() => engine.off("state", publish)))
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        engine.off("state", publish)
+        if (timer) clearTimeout(timer)
+        timer = undefined
+        if (queued !== undefined) {
+          send(queued)
+          queued = undefined
+        }
+      }),
+    )
 
     return InfiniteRpcs.of({
       InfiniteGetState: () => Effect.sync(() => engine.snapshot()),

@@ -33,6 +33,11 @@ describe("gateVerdict", () => {
     expect(gateVerdict(verdict("limited", 59_536_000))).toBe("burn")
   })
 
+  test("the free usage cap burns the exit and keeps the hunt moving", () => {
+    // OpenHop verified the same lane: a fresh WARP address gets its own free messages.
+    expect(gateVerdict(verdict("limited", 59_536_000, "FreeUsageLimitError", "exit"))).toBe("burn")
+  })
+
   test("an account-scoped refusal holds the exit instead of burning it", () => {
     // The pool is the thing a burn spends, and an allowance that follows the client is
     // cleared by the identity cycle, not by the next address. Burning here parked every
@@ -44,7 +49,7 @@ describe("gateVerdict", () => {
   })
 
   test("an account-scoped refusal with no window still holds", () => {
-    expect(gateVerdict(verdict("limited", 0, "FreeUsageLimitError", "identity"))).toBe("hold")
+    expect(gateVerdict(verdict("limited", 0, "GoUsageLimitError", "identity"))).toBe("hold")
   })
 
   test("an answer that named nothing is held, not accepted and not burned", () => {
@@ -86,6 +91,12 @@ describe("freshExit", () => {
 
   test("a refused /64 is spent even when the address is new", () => {
     expect(freshExit({ ...base, addresses: ["2606:4700:4700:4::9"] })).toBe(false)
+  })
+
+  test("a different /64 inside a used /48 is still fresh", () => {
+    // WARP keeps the /48 for a region and moves the /64. The provider's bucket is the /64,
+    // so rejecting the whole /48 would throw away every address the next bounce can produce.
+    expect(freshExit({ ...base, addresses: ["2606:4700:4700:5::9"] })).toBe(true)
   })
 
   test("an empty address set is not an exit", () => {

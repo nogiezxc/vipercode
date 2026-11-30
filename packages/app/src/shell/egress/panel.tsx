@@ -301,7 +301,7 @@ export function EgressPanel() {
             <Switch
               checked={draft().verifyProvider}
               onChange={(checked) => patch({ verifyProvider: checked })}
-              description="Spend one token on the provider after each rotation, and scrap only an exit the provider refuses."
+              description="Probe the provider before and after a rotation. An account limit pauses the hunt and keeps the working exit instead of spending registrations."
             >
               Verify the new exit
             </Switch>

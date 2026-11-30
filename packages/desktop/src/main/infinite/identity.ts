@@ -1,16 +1,15 @@
 /**
  * The free lane's client identity.
  *
- * The provider counts its free allowance against a persistent client fingerprint — a
- * nonce and client label the sidecar stamps on every request — not against the exit
- * address. That is why a rotation alone never clears a `FreeUsageLimitError`: the same
- * identity rides every exit. Cycling the identity is what resets the allowance; the
- * rotation just keeps the route fresh behind it.
+ * The free allowance is counted per internet address: a fresh WARP exit is the recovery.
+ * This file is the secondary shape — a nonce and client label the sidecar stamps on every
+ * request — used when a refusal explicitly names an account rather than an address. It must
+ * not be cycled for every free-limit hit; doing that moved the fingerprint while leaving the
+ * app on the same spent address, which looked busy and recovered nothing.
  *
- * For the DeepSeek free lane the cycle also moves the client-id, session-id, thread-id,
+ * For the DeepSeek lane the cycle also moves the client-id, session-id, thread-id,
  * request-id, and user-agent. Those fields are written into the fingerprint file the
- * sidecar reads and are sent by the provider probe, so a WARP rotation carries a full
- * spoofed client instead of only a new IP.
+ * sidecar reads, so a true account-limit recovery carries a full new client shape.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs"

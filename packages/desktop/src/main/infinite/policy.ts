@@ -25,13 +25,11 @@ export type Gate =
 /**
  * Read a verdict as a decision about the address.
  *
- * Only a refusal that names the exit is a fact about the exit. The gateway's own wording
- * (`FreeUsageLimitError`, the Go and workspace caps, "the free allowance is not per-exit")
- * describes an allowance carried by the client fingerprint, and `identity.ts` is the thing
- * that moves it. Burning an address for that verdict spends the pool, clears nothing, and
- * ends every hunt in Fault with the same refusal still standing — the failure this policy
- * exists to prevent. An identity-scoped refusal therefore holds the exit: it is published
- * when nothing clean turned up, and the identity cycle is what actually recovers.
+ * Only a refusal that names the account is a fact about the account. The free lane's
+ * `FreeUsageLimitError` counts per internet address, so the exit owns it and the hunt moves
+ * on to the next WARP address without a ceiling. Treating that sentence as account-scoped was
+ * the bug that parked the app while fresh addresses were still available. The Go, budget and
+ * workspace caps name a real account allowance, so they hold instead of spending the pool.
  *
  * A plain rate limit names no identity, so the exit owns it and it burns. A long Retry-After
  * stays on the verdict for diagnostics only; it never ends the hunt.
@@ -59,7 +57,6 @@ export function freshExit(input: {
   readonly from: readonly string[]
   readonly exits: readonly string[]
   readonly burned: ReadonlySet<string>
-  readonly burnedPrefixes?: ReadonlySet<string>
   readonly burnedSubnets?: ReadonlySet<string>
 }): boolean {
   // A private, link-local or documentation address is not an exit. Filtering here keeps
@@ -76,7 +73,6 @@ export function freshExit(input: {
       !sharesSubnet(ip, input.from) &&
       !sharesSubnet(ip, input.exits) &&
       !input.burned.has(ip) &&
-      !input.burnedPrefixes?.has(ipv6Prefix(ip)) &&
       !input.burnedSubnets?.has(ipv6Subnet(ip)),
   )
 }
@@ -84,9 +80,10 @@ export function freshExit(input: {
 /**
  * The network an address belongs to, as Cloudflare hands it out.
  *
- * WARP moves the lower 64 bits on every registration but keeps the /48 for a region, so a
- * refused exit says something about its /48 as well as itself. The ledger burns both; a
- * fresh registration that lands back in a refused network is not fresh.
+ * WARP moves the lower 64 bits on every registration but keeps the /48 for a region. The
+ * provider counts the free allowance per /64, the unit OpenHop rotates, so a refusal burns
+ * that /64 and nothing wider. The /48 is used only to avoid a half-rotation onto the
+ * network the session just left; it is not a ledger scope.
  */
 export function ipv6Prefix(address: string): string {
   return ipv6Network(address)

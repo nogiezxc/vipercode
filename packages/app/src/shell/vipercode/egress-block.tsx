@@ -36,7 +36,29 @@ export function VipercodeEgress() {
   const limitClock = () =>
     new Date(limitAt()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
   const limited = () => Boolean(limitAt() > now()) || state()?.provider?.status === "limited"
-  const limitText = () => (limitAt() > now() ? "Provider limit · clears " + limitClock() : "Provider limit standing")
+  const limitText = () =>
+    limitAt() > now() ? "Paused · limit clears " + limitClock() : "Paused · account limit"
+
+  // One fixed-height line for every notice. The old three conditional paragraphs changed the
+  // section's height while the engine rotated, so the sidebar and inspector below it jumped
+  // on each phase change. Priority: a real error, then the account limit, then the watch line.
+  const notice = () => {
+    const current = state()
+    if (!current) return undefined
+    if (current.phase === "error" && current.lastError)
+      return { text: current.lastError, tone: "error", title: current.lastError }
+    if (limited())
+      return {
+        text: limitText(),
+        tone: "limit",
+        title: current.provider?.detail || "A new exit cannot clear an account-scoped limit.",
+      }
+    if (current.watch) return { text: current.watch, tone: "watch", title: current.watch }
+    if (current.provider?.status === "ok") return { text: "Provider verified on this exit", tone: "ok" }
+    if (current.phase === "probing" || current.phase === "rotating") return { text: "Hunting a new exit", tone: "watch" }
+    if (current.trace) return { text: "Exit stable · " + (current.trace.colo || "WARP"), tone: "idle" }
+    return { text: "Waiting for the WARP route", tone: "idle" }
+  }
 
   createEffect(() => {
     if (!working()) {
@@ -142,26 +164,13 @@ export function VipercodeEgress() {
           </button>
         </div>
 
-        <Show when={limited()}>
-          <p
-            data-slot="vipercode-egress-limit"
-            title={state()?.provider?.detail || "A new exit cannot clear an account-scoped limit."}
-          >
-            {limitText()}
-          </p>
-        </Show>
-
-        <Show when={state()?.watch}>
-          <p data-slot="vipercode-egress-watch" title={state()!.watch}>
-            {state()!.watch}
-          </p>
-        </Show>
-
-        <Show when={state()?.phase === "error" && state()?.lastError}>
-          <p data-slot="vipercode-egress-error" title={state()!.lastError}>
-            {state()!.lastError}
-          </p>
-        </Show>
+        <p
+          data-slot="vipercode-egress-status"
+          data-tone={notice()?.tone ?? "idle"}
+          title={notice()?.title ?? ""}
+        >
+          {notice()?.text ?? "\u00a0"}
+        </p>
     </section>
   )
 }

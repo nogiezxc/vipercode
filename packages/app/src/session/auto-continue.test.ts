@@ -4,6 +4,16 @@ import { SessionMessage } from "@opencode/schema/session-message"
 const source = (path: string) => Bun.file(new URL(path, import.meta.url)).text()
 
 describe("silent WARP resume", () => {
+  test("a free-limit failure rotates instead of parking on the address clock", async () => {
+    const code = await source("./auto-continue.ts")
+
+    // The free allowance is per exit; the long Retry-After belongs to the address that failed.
+    expect(code).toContain("free ? null")
+    expect(code).toContain("if (free) return")
+    // Every free-limit failure gets a new exit before the next synthetic resume.
+    expect(code).toContain("if (!free && rounds % ROTATE_EVERY !== 0)")
+  })
+
   test("a recovered limit resumes through synthetic input, not a visible prompt", async () => {
     const code = await source("./auto-continue.ts")
 

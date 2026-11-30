@@ -14,8 +14,8 @@ describe("parseProviderVerdict", () => {
     })
     const verdict = parseProviderVerdict({ ...base, status: 429, body })
     expect(verdict.status).toBe("limited")
-    // The typed error names an allowance that follows the client, not the exit.
-    expect(verdict.scope).toBe("identity")
+    // The free lane counts per internet address: a new WARP exit clears it.
+    expect(verdict.scope).toBe("exit")
   })
 
   test("a 429 with no body is still limited, and the exit owns it", () => {
@@ -69,6 +69,11 @@ describe("parseProviderVerdict", () => {
     const verdict = parseProviderVerdict({ ...base, status: 400, body })
     expect(verdict.status).toBe("limited")
     expect(verdict.scope).toBe("identity")
+  })
+
+  test("a Go account cap is identity-scoped", () => {
+    const body = '{"error":{"type":"GoUsageLimitError","message":"Go usage limit exceeded"}}'
+    expect(parseProviderVerdict({ ...base, status: 429, body }).scope).toBe("identity")
   })
 })
 

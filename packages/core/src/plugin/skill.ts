@@ -22,7 +22,7 @@ export const OpencodeDescription =
 const REPORT_DESCRIPTION =
   "Use when the user wants to report an opencode issue or bug. Collect standard diagnostics, add user-specific reproduction context, and publish the issue with GitHub CLI."
 export const CODE_MODE_AGENTS_DESCRIPTION =
-  "Use for software work in Code Mode: batching tool calls in one program, keeping the timeline clean, using subagents for broad reconnaissance, and verifying with Context7 docs and Playwright browser checks. Load this before multi-step coding, debugging, refactoring or UI verification."
+  "Use for software work in Code Mode: the split between direct tools and execute programs, batching catalog and MCP calls, keeping the timeline clean, loading skills, using the direct subagent tool for broad reconnaissance, and verifying with Context7 docs and Playwright browser checks. Load this before multi-step coding, debugging, refactoring or UI verification."
 
 export const Plugin = define({
   id: "opencode.skill",

@@ -670,6 +670,7 @@ export const dict = {
   "session.background.moveInline": "Press {{keybind}} to move running work to the background",
   "command.session.background": "Move to background",
   "session.recovery.title": "Usage Limit Hit, Finding a Fresh Egress - Auto Continue",
+  "session.recovery.parked": "Provider Limit Standing, Waiting for Reset - Auto Continue",
   "session.recovery.reset": "resumes at {{time}}",
   "session.recovery.waiting": "waiting for a new exit",
   "session.queue.count.one": "{{count}} queued",

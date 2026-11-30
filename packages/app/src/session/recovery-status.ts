@@ -24,7 +24,7 @@ export function recoveryStatus(sessionID: string | undefined) {
   return value
 }
 
-export function beginRecovery(sessionID: string, detail: string, resetAt?: number) {
+export function beginRecovery(sessionID: string, detail: string, resetAt?: number | null) {
   const now = Date.now()
   setStatuses((current) => {
     const previous = current[sessionID]
@@ -39,13 +39,18 @@ export function beginRecovery(sessionID: string, detail: string, resetAt?: numbe
         updatedAt: now,
         phase: "rotating",
         detail: detail.slice(0, 240),
-        resetAt: resetAt ?? (sameEvent ? previous.resetAt : undefined),
+        resetAt: resetAt === null ? undefined : (resetAt ?? (sameEvent ? previous.resetAt : undefined)),
       },
     }
   })
 }
 
-export function updateRecovery(sessionID: string, phase: Exclude<RecoveryPhase, "done">, detail?: string) {
+export function updateRecovery(
+  sessionID: string,
+  phase: Exclude<RecoveryPhase, "done">,
+  detail?: string,
+  resetAt?: number,
+) {
   const now = Date.now()
   setStatuses((current) => {
     const previous = current[sessionID]
@@ -57,6 +62,7 @@ export function updateRecovery(sessionID: string, phase: Exclude<RecoveryPhase, 
         updatedAt: now,
         phase,
         detail: detail ? detail.slice(0, 240) : previous.detail,
+        resetAt: resetAt ?? previous.resetAt,
       },
     }
   })

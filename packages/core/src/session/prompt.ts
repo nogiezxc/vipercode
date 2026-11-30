@@ -65,7 +65,12 @@ export const prepare = Effect.fn("SessionPrompt.prepare")(function* (request: {
       Effect.gen(function* () {
         const name = prepared.get(attachment.id)
         if (name !== undefined) return { id: attachment.id, name, mention: attachment.mention }
-        const skill = yield* skillService.get(attachment.id)
+        // A client may send the display name or trigger command instead of the exact ID.
+        // Resolve that shape once, then keep the canonical ID in the transcript.
+        const resolved = Skills.resolve(attachment.id)
+        const skill =
+          (yield* skillService.get(attachment.id)) ??
+          (resolved ? yield* skillService.get(Skill.ID.make(resolved.id)) : undefined)
         if (!skill) return yield* new SkillNotFoundError({ skill: attachment.id })
         prepared.set(skill.id, skill.name)
         const files = yield* skillService.files(skill.id)
@@ -259,17 +264,33 @@ const CODE_MODE_INTENT =
  * Skills the prompt itself earns.
  *
  * The user attached nothing, so the same deterministic detector the picker uses ranks the
- * prompt. Code Mode agents is added for software wording, and one strongly ranked catalog
- * skill is allowed alongside it. Weak matches stay suggestions: auto-attaching them would
- * spend context on every turn and make the session noisier, not cleaner.
+ * prompt. An explicit `@skill` or `/skill` reference wins; Code Mode agents is added for
+ * software wording; strongly ranked catalog skills fill the remaining slots. Two catalog
+ * skills are allowed beside Code Mode so a UI request can pair a design skill with a test
+ * skill instead of losing one to the other. Weak matches and the two broad built-ins stay
+ * suggestions: auto-attaching them spends context on every turn and makes the session
+ * noisier, not cleaner.
  */
+const AUTO_EXCLUDED = new Set(["opencode", "report"])
 export function automaticSkills(text: string): PromptInput.SkillAttachment[] {
-  const ids = CODE_MODE_INTENT.test(text) ? ["code-mode-agents"] : []
-  const budget = ids.length ? 2 : 1
-  for (const match of Skills.detect(text, Skills.empty, { limit: 3 })) {
-    if (match.score < 18 || ids.includes(match.id)) continue
-    ids.push(match.id)
-    if (ids.length >= budget) break
+  const ids: string[] = []
+  const add = (id: string | undefined) => {
+    if (!id || AUTO_EXCLUDED.has(id) || ids.includes(id)) return
+    ids.push(id)
   }
-  return ids.map((id) => ({ id: Skill.ID.make(id) }))
+
+  // A typed reference is an instruction, not a hint. The composer normally turns it into
+  // a structured attachment; this covers a pasted prompt or a client that sends only text.
+  for (const match of text.matchAll(/(?:^|[\s(])[@/]([a-z0-9][a-z0-9-]{1,80})/gi)) {
+    add(Skills.resolve(match[1])?.id)
+  }
+
+  if (CODE_MODE_INTENT.test(text)) add("code-mode-agents")
+
+  for (const match of Skills.detect(text, Skills.empty, { limit: 5 })) {
+    if (match.score < 18) continue
+    add(match.id)
+    if (ids.length >= 4) break
+  }
+  return ids.slice(0, 4).map((id) => ({ id: Skill.ID.make(id) }))
 }

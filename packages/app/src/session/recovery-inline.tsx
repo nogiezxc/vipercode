@@ -30,7 +30,9 @@ export function SessionRecoveryInline(props: { sessionID: string | undefined }) 
           class="flex min-w-0 items-center gap-2 text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted [font-variant-numeric:tabular-nums]"
         >
           <Loader width={12} height={12} class="shrink-0" />
-          <span class="shrink-0 font-[530] text-v2-text-text-base">{language.t("session.recovery.title")}</span>
+          <span class="shrink-0 font-[530] text-v2-text-text-base">
+            {language.t(value().phase === "waiting" ? "session.recovery.parked" : "session.recovery.title")}
+          </span>
           <Show when={value().phase === "waiting"}>
             <span class="truncate text-v2-text-text-faint">
               {value().resetAt
