@@ -35,7 +35,6 @@ import {
   applyAutoJb,
   freshExit,
   gateVerdict,
-  ipv6Prefix,
   ipv6Subnet,
   patchPasses,
   patchStrategy,
@@ -57,8 +56,16 @@ const LANE_PROXY_PORT = 40187
 const HISTORY_LIMIT = 40
 /** How many past exits to refuse when looking for a new one. */
 const RECENT_EXITS = 3
-/** Addresses remembered per session, so a limit rotation never reuses one. */
-const SESSION_EXIT_LIMIT = 128
+/**
+ * Networks remembered per session, so a limit rotation never hands back a place that refused.
+ *
+ * This was 128 addresses, which quietly blacklisted the whole /64 pool of the region: WARP
+ * hands out a small set of /64s per /48, so after a dozen hops every bounce landed on a
+ * network the session had already used, was judged stale, and the hunt fell through to a
+ * 6.3s registration every time. Six is the span a resume actually cares about — the exit that
+ * refused, the ones just before it — and it keeps the bounce rung usable for a long session.
+ */
+const SESSION_EXIT_LIMIT = 6
 /**
  * Floor between two rotations.
  *
@@ -950,15 +957,23 @@ export class InfiniteEngine extends EventEmitter {
    */
   async #huntOnce(from: Trace | null, attempt: number): Promise<Attempt> {
     const strategy = patchStrategy(attempt)
-    // Three rungs, cheapest first. Measured on this bench: a plain reconnect 0.4s, the full
-    // bounce (key rotation + endpoint reset) 2.7s, a re-registration 4.7s. Attempt one takes
-    // the reconnect; attempt two escalates only because the reconnect kept the network;
-    // attempt three keeps the bounce; the registration is the last resort for a daemon that
-    // hands back the same network three times running.
+    // Two rungs, and the bounce is the first one. Measured on this bench across three
+    // consecutive hops: the full bounce (key rotation + endpoint reset) came back on a new
+    // /64 every time in 2.7-3.2s, while the plain reconnect that used to go first kept the
+    // /64 it started on — it moved the /48 at best, and the /48 is not what the provider
+    // buckets the allowance by. Spending 0.4s to learn nothing cost the whole hunt its
+    // first attempt and pushed every rotation past ten seconds.
+    //
+    // One bounce, then re-register. The bounce is cheap but its /64 comes from a small pool
+    // that this session has already spent: measured on the bench, hops two and three each
+    // needed two bounces (6.7s) and one hop burned three plus the repair path (15.6s). A
+    // registration always returns a new /48 and /64 in 4.7-6.3s, so capping the bounce rung
+    // at one bounds a hunt at about 9s inside the 15s budget instead of stalling on a third
+    // bounce that has no fresh network left to hand back.
     const rotated = await this.warp.rotate(
       patchPasses(strategy),
-      attempt <= 3 ? "bounce" : "register",
-      attempt > 1,
+      attempt <= 1 ? "bounce" : "register",
+      true,
     )
     if (!rotated.ok) return { kind: "failed", error: rotated.error, limited: false }
     const endpoint = this.warp.endpoint
@@ -986,28 +1001,25 @@ export class InfiniteEngine extends EventEmitter {
     const addresses = traceAddresses(outcome.trace)
     const fromAddresses = from ? traceAddresses(from) : []
 
-    // The first bounces also prefer a different /32. WARP hands out 2a09:bac0::/29 and the
-    // visible head is what reads as "the same address" in the panel, so a rotation that keeps
-    // 2a09:bac5 while changing only the /48 is a half-rotation to the reader. Two bounces are
-    // spent looking for a new head; after that a new /48 is accepted, because the pool is
-    // Cloudflare's and the head cannot be chosen from the client.
-    // A bounce that lands in the network we are already on is not a rotation: the panel
-    // would print a new suffix while every request leaves from the same /48. Another bounce
-    // costs half a second, so the guard is free on the cheap path and only the registration
-    // fallback is allowed to publish inside the previous network.
+    // Cloudflare keeps the /48 for a region and moves the lower 64 bits on every handshake,
+    // so the /64 is what actually changes and what the provider buckets the allowance by.
+    // Judging a bounce by the /48 called a brand new /64 inside the same /48 "the same
+    // address": the hunt spent its whole budget on real rotations, the panel kept the old
+    // exit, and the run ended parked with "not changing". The /64 is the guard.
+    //
     // The last two networks are excluded as well, not just the current one: WARP bounces
     // A -> B -> A happily, and a rotation that returns to a network this session already
     // left would print a new address while leaving from an address family the provider has
-    // already seen. A bounce costs half a second, so demanding a new /48 is cheap.
-    const network = ipv6Prefix(outcome.trace.ip)
-    const recent = this.#exits.slice(0, 2).map((ip) => ipv6Prefix(ip))
+    // already seen. A bounce costs about three seconds, so asking for a new /64 is cheap.
+    //
     // The old /32 rule is gone on purpose. Every WARP exit is inside 2a09:bac0::/29, and
     // 2a09:bac5 covers the whole pool this client is handed, so demanding a different head
-    // failed attempt one almost every time and burned a second bounce for nothing. The /48
-    // is the unit Cloudflare actually reassigns per handshake, and the /64 guard below is
-    // the one the provider buckets by.
+    // failed attempt one almost every time and burned a second bounce for nothing.
+    const network = ipv6Subnet(outcome.trace.ip)
+    const recent = this.#exits.slice(0, 2).map((ip) => ipv6Subnet(ip))
+    const fromNetwork = from ? ipv6Subnet(from.ip) : ""
     const sameNetwork =
-      attempt <= 3 && Boolean(from) && (network === ipv6Prefix(from!.ip) || recent.includes(network))
+      attempt <= 3 && fromNetwork !== "" && network !== "" && (network === fromNetwork || recent.includes(network))
 
     // A limit rotation answers one session, and that session keeps every address it has
     // already answered through. An exit on one of those networks is not a rotation for it,
@@ -1015,11 +1027,8 @@ export class InfiniteEngine extends EventEmitter {
     const sessionSpent = Boolean(this.#session) && this.#usedInSession(outcome.trace.ip)
     const sessionNetwork =
       Boolean(this.#session) &&
-      (this.#sessionExits.get(this.#session) ?? []).some(
-        (ip) =>
-          ipv6Prefix(ip) === network ||
-          (ipv6Subnet(ip) !== "" && ipv6Subnet(ip) === ipv6Subnet(outcome.trace.ip)),
-      )
+      network !== "" &&
+      (this.#sessionExits.get(this.#session) ?? []).some((ip) => ipv6Subnet(ip) === network)
 
     if (
       sameNetwork ||

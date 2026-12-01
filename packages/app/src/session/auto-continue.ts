@@ -43,6 +43,27 @@ const RETRY_QUICK_MS = 1_200
 const ROTATE_EVERY = 4
 const LIMIT_TYPE = /^provider\..*-limit$/
 
+/**
+ * Admit one resume, trying the durable id first and then an id-less payload.
+ *
+ * A server that rejects the id itself (400 "Expected a string starting with msg_") refused
+ * nothing about the turn, yet the old code counted it as the end of the chain: the session
+ * sat on a finished recovery that had never resumed. The second attempt lets the server mint
+ * the id, and a refusal of both is reported back so the caller can re-arm.
+ */
+export async function admitResume(post: (withID: boolean) => Promise<unknown>) {
+  let refusal: unknown
+  for (const withID of [true, false]) {
+    try {
+      await post(withID)
+      return { admitted: true as const }
+    } catch (error) {
+      refusal = error
+    }
+  }
+  return { admitted: false as const, refusal }
+}
+
 export function createAutoContinue(session: SessionModel) {
   const server = useServerSDK()
   const platform = usePlatform()
@@ -62,6 +83,13 @@ export function createAutoContinue(session: SessionModel) {
   const attempts = new Map<string, number>()
 
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+  /** One line for the recovery status: enough to name the refusal, bounded so it fits. */
+  const refusalText = (error: unknown) => {
+    if (error instanceof Error && error.message) return error.message.slice(0, 120)
+    if (typeof error === "string") return error.slice(0, 120)
+    return "the server refused the resume"
+  }
 
   const recovery = () => platform.egress?.state()?.lastRecovery
   /** The last rotation attempt, held or clean; every rotation writes one. */
@@ -135,11 +163,33 @@ export function createAutoContinue(session: SessionModel) {
       (session.history.messages?.() ?? []).some((item) => item.type === "assistant") || !last?.text
         ? "continue"
         : last.text.slice(0, 2_000)
+    // The durable id is the first choice: a double send stays idempotent. A server that
+    // rejects the id outright (400, as "Expected a string starting with msg_") must not cost
+    // the resume, so the second attempt lets the server mint one. If both are refused the
+    // waiter is handed back instead of reporting a finished recovery that never resumed.
     const id = SessionMessage.ID.create()
-    const admission = () =>
-      server.api.session.synthetic({ id, sessionID, text, resume: true, delivery: "steer" })
-    const done = () => settle(sessionID)
-    void admission().then(done, () => void admission().then(done, done))
+    const post = (withID: boolean) =>
+      server.api.session.synthetic({
+        ...(withID ? { id } : {}),
+        sessionID,
+        text,
+        resume: true,
+        delivery: "steer",
+      })
+    void (async () => {
+      const attempt = await admitResume(post)
+      if (attempt.admitted) return
+      waiting.set(sessionID, Date.now())
+      updateRecovery(sessionID, "waiting", `resume refused: ${refusalText(attempt.refusal)}`)
+      const previous = timers.get(sessionID)
+      if (previous) clearTimeout(previous)
+      const timer = setTimeout(() => {
+        timers.delete(sessionID)
+        if (waiting.has(sessionID)) send(sessionID)
+      }, RETRY_QUICK_MS)
+      timer.unref?.()
+      timers.set(sessionID, timer)
+    })()
   }
 
   /**
@@ -178,33 +228,39 @@ export function createAutoContinue(session: SessionModel) {
   const drive = async (sessionID: string, failedAt: number, free = false) => {
     if (driving.has(sessionID) || waiting.get(sessionID) !== failedAt) return
     driving.add(sessionID)
+    try {
+      // The refusal from this lane is answered by the window opening, not by the address, so the
+      // tunnel is rebuilt once every few failures and the rest are plain resends on the exit the
+      // app already holds. Each rebuild costs four seconds and a registration; each resend costs
+      // one request.
+      const hold = holdUntil()
+      if (hold > Date.now()) return parkUntil(sessionID, hold)
 
-    // The refusal from this lane is answered by the window opening, not by the address, so the
-    // tunnel is rebuilt once every few failures and the rest are plain resends on the exit the
-    // app already holds. Each rebuild costs four seconds and a registration; each resend costs
-    // one request.
-    const hold = holdUntil()
-    if (hold > Date.now()) return parkUntil(sessionID, hold)
+      const rounds = (sinceRotate.get(sessionID) ?? 0) + 1
+      sinceRotate.set(sessionID, rounds)
+      // The free lane is counted per address, so every resend on the same exit is a wasted
+      // request. Rotate before the next attempt; the other limit types keep the cheaper cadence.
+      if (!free && rounds % ROTATE_EVERY !== 0) {
+        // This is a short resend inside a rotation chain, not a parked account limit. Saying
+        // "waiting" here put the parked title on screen during every free-limit recovery.
+        updateRecovery(sessionID, "rotating")
+        await sleep(RETRY_QUICK_MS)
+        if (waiting.get(sessionID) === failedAt) send(sessionID)
+        return
+      }
 
-    const rounds = (sinceRotate.get(sessionID) ?? 0) + 1
-    sinceRotate.set(sessionID, rounds)
-    // The free lane is counted per address, so every resend on the same exit is a wasted
-    // request. Rotate before the next attempt; the other limit types keep the cheaper cadence.
-    if (!free && rounds % ROTATE_EVERY !== 0) {
-      // This is a short resend inside a rotation chain, not a parked account limit. Saying
-      // "waiting" here put the parked title on screen during every free-limit recovery.
       updateRecovery(sessionID, "rotating")
-      await sleep(RETRY_QUICK_MS)
-      if (waiting.get(sessionID) === failedAt) send(sessionID)
-      return
+      await platform.egress?.rotate("warp", true, sessionID).catch(() => undefined)
+      if (waiting.get(sessionID) !== failedAt) return
+      const parked = holdUntil()
+      if (parked > Date.now()) return parkUntil(sessionID, parked)
+      await waitRotation(sessionID, failedAt)
+    } finally {
+      // Every exit path releases the flag. A chain that ended on a superseded waiter or a
+      // parked clock used to leave it set, and one stuck flag silenced every later resume
+      // in the session until the view remounted.
+      driving.delete(sessionID)
     }
-
-    updateRecovery(sessionID, "rotating")
-    await platform.egress?.rotate("warp", true, sessionID).catch(() => undefined)
-    if (waiting.get(sessionID) !== failedAt) return
-    const parked = holdUntil()
-    if (parked > Date.now()) return parkUntil(sessionID, parked)
-    await waitRotation(sessionID, failedAt)
   }
 
   onCleanup(
