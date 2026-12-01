@@ -14,7 +14,7 @@ describe("automaticSkills", () => {
   })
 
   test("ordinary conversation still carries it", () => {
-    const ids = automaticSkills("write a short birthday note for my friend").map((item) => item.id)
+    const ids = automaticSkills("write a short birthday note for my friend").map((item) => String(item.id))
     expect(ids).toContain("code-mode-agents")
   })
 
