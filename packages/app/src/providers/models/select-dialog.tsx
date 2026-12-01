@@ -29,6 +29,8 @@ import { MenuScroll } from "@opencode/ui/menu-scroll"
 import { SearchHighlight, SearchList, type SearchListHandle, type SearchListRow } from "@opencode/ui/search-list"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { TextInput } from "@opencode/ui/text-input"
+import "../../composer/editor/variant-card.css"
+import { createVariantDrag } from "../../composer/editor/variant-track"
 import { ModelTooltip } from "./tooltip"
 import { ModelDetails } from "./details"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -626,6 +628,102 @@ function ChatgptPlanFooter() {
   )
 }
 
+/**
+ * The variant card. One row per model in the flyout, but the levels are not a list: they are
+ * positions on a single track whose knob slides between them, so moving from Default to Max
+ * reads as one gesture rather than four separate commits. The fill and the knob transition on
+ * every pick and on keyboard moves; reduced-motion users get the same state change, instantly.
+ */
+function VariantCard(props: {
+  item: ModelItem
+  levels: (string | undefined)[]
+  active: string | undefined
+  onPick: (value: string | null) => void
+}) {
+  const language = useLanguage()
+  // A pick commits on a short delay: the knob finishes its slide before the dialog closes,
+  // so the change is felt as motion instead of the menu vanishing mid-gesture.
+  const [preview, setPreview] = createSignal<{ value: string | null } | null>(null)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => timer && clearTimeout(timer))
+
+  const shown = () => (preview() ? (preview()!.value ?? undefined) : props.active)
+  const index = () => Math.max(0, props.levels.indexOf(shown()))
+  const last = () => Math.max(1, props.levels.length - 1)
+  const ratio = () => index() / last()
+
+  const pick = (value: string | null) => {
+    setPreview({ value })
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => props.onPick(value), 280)
+  }
+
+  // A drag previews on every pixel but commits once, on release, so the dialog does not
+  // close under the pointer halfway across the track.
+  const drag = createVariantDrag({
+    count: () => props.levels.length,
+    onPreview: (position) => setPreview({ value: props.levels[position] ?? null }),
+    onCommit: (position) => {
+      if (timer) clearTimeout(timer)
+      props.onPick(props.levels[position] ?? null)
+    },
+  })
+
+  return (
+    <div data-slot="variant-card">
+      <div data-slot="variant-card-head">
+        <span data-slot="variant-card-title" class="truncate">
+          {props.item.name}
+        </span>
+        <span data-slot="variant-card-tier" class="capitalize">
+          {shown() ?? language.t("common.default")}
+        </span>
+        <Icon name="chevron-right" size="small" />
+      </div>
+      <div
+        data-slot="variant-track"
+        role="slider"
+        tabindex="0"
+        aria-label={props.item.name}
+        aria-valuemin={1}
+        aria-valuemax={props.levels.length}
+        aria-valuenow={index() + 1}
+        aria-valuetext={shown() ?? language.t("common.default")}
+        data-single={props.levels.length <= 1 ? "" : undefined}
+        style={{ "--ratio": String(ratio()) } as JSX.CSSProperties}
+        onKeyDown={(event) => {
+          const step = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : 0
+          if (!step) return
+          event.preventDefault()
+          const next = props.levels[index() + step]
+          if (next !== undefined) pick(next)
+        }}
+        {...drag}
+      >
+        <span data-slot="variant-fill" />
+        <span data-slot="variant-knob" />
+        <div data-slot="variant-steps">
+          <For each={props.levels}>
+            {(value, position) => (
+              <button
+                type="button"
+                tabindex="-1"
+                data-slot="variant-step"
+                data-active={position() === index() ? "" : undefined}
+                aria-pressed={position() === index()}
+                aria-label={value ?? language.t("common.default")}
+                onClick={() => pick(value ?? null)}
+              >
+                <span data-slot="variant-dot" />
+              </button>
+            )}
+          </For>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function DialogSelectModel(props: { provider?: string; model?: ModelState }) {
   const dialog = useDialog()
   const language = useLanguage()
@@ -1068,27 +1166,15 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
             onMouseEnter={() => dispatch({ type: "flyout.entered" })}
           >
             <MenuScroll>
-              {/* A model without variants still lists Default, its only option. */}
-              <For each={[undefined, ...variantsOf(item())]}>
-                {(value) => (
-                  <div
-                    data-component="menu-v2-item"
-                    role="menuitemradio"
-                    aria-checked={variant(item()) === value}
-                    data-checked={variant(item()) === value ? "" : undefined}
-                    onMouseEnter={(event) => event.currentTarget.setAttribute("data-highlighted", "")}
-                    onMouseLeave={(event) => event.currentTarget.removeAttribute("data-highlighted")}
-                    onClick={() => choose(item(), value ?? null)}
-                  >
-                    <span data-slot="menu-v2-item-content" class="capitalize">
-                      {value ?? language.t("common.default")}
-                    </span>
-                    <span data-slot="menu-v2-item-indicator" data-checked={variant(item()) === value ? "" : undefined}>
-                      <Icon name="check" size="small" />
-                    </span>
-                  </div>
-                )}
-              </For>
+              {/* The variant picker is a card, not a list: the model names itself, and one
+                  segmented track carries every level with a knob that slides between them.
+                  A model without variants still shows Default, its only position. */}
+              <VariantCard
+                item={item()}
+                levels={[undefined, ...variantsOf(item())]}
+                active={variant(item())}
+                onPick={(value) => choose(item(), value)}
+              />
               <div data-slot="menu-v2-separator" role="separator" />
               <div
                 data-component="menu-v2-item"

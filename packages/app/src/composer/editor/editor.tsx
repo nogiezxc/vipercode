@@ -21,6 +21,8 @@ import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { ComposerEditorAutoJb } from "./auto-jb"
+import { createVariantDrag } from "./variant-track"
+import "./variant-card.css"
 import { ComposerEditorDictation } from "./dictation"
 import { OwlEyes, OwlSend } from "@/shell/vipercode/owl"
 import { useI18n } from "@opencode/ui/context/i18n"
@@ -479,6 +481,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                     <Show when={control.options().length > 1}>
                       <ComposerEditorConfiguredSelect
                         mobileDrawer
+                        variant
                         title={i18n.t("ui.promptInput.chooseVariant")}
                         keybind={["Shift", "Mod", "D"]}
                         control={control}
@@ -1048,6 +1051,8 @@ function pointerFocusReturn() {
 function ComposerEditorConfiguredSelect(props: {
   mobileDrawer?: boolean
   fitMenuToOptions?: boolean
+  /** The reasoning level picker reads as one card with a sliding track, not a radio list. */
+  variant?: boolean
   title: string
   keybind?: string[]
   control: ComposerSelectControl
@@ -1061,6 +1066,7 @@ function ComposerEditorConfiguredSelect(props: {
     <ComposerEditorSelect
       mobileDrawer={props.mobileDrawer}
       fitMenuToOptions={props.fitMenuToOptions}
+      variant={props.variant}
       title={props.title}
       class={props.class}
       keybind={props.control.keybind?.() ?? props.keybind}
@@ -1076,10 +1082,97 @@ function ComposerEditorConfiguredSelect(props: {
   )
 }
 
+/**
+ * The prompt's reasoning picker: the model's levels as one card with a sliding track. The
+ * preview is local so the knob moves the instant a step is pressed, before the selection
+ * round-trips through the controller; picking does not dismiss the card, so the motion is
+ * seen rather than cut off by the menu closing.
+ */
+function ComposerVariantCard(props: {
+  options: ComposerOption[]
+  current: string
+  onSelect: (id: string) => void
+}) {
+  const [preview, setPreview] = createSignal<string | undefined>()
+  const shown = () => preview() ?? props.current
+  const index = () => Math.max(0, props.options.findIndex((option) => option.id === shown()))
+  const last = () => Math.max(1, props.options.length - 1)
+  const ratio = () => index() / last()
+
+  const pick = (id: string) => {
+    setPreview(id)
+    props.onSelect(id)
+  }
+
+  // Dragging previews without committing: the controller only hears about the level the
+  // pointer is released on, so a sweep across Max does not fire four selections.
+  const drag = createVariantDrag({
+    inset: 8,
+    count: () => props.options.length,
+    onPreview: (position) => setPreview(props.options[position]?.id),
+    onCommit: (position) => {
+      const id = props.options[position]?.id
+      if (id) pick(id)
+    },
+  })
+
+  return (
+    <div data-slot="variant-card" data-compact="">
+      <div data-slot="variant-card-head">
+        <span data-slot="variant-card-title" class="truncate capitalize">
+          {props.options.find((option) => option.id === shown())?.label ?? shown()}
+        </span>
+        <Icon name="chevron-right" size="small" />
+      </div>
+      <div
+        data-slot="variant-track"
+        role="slider"
+        tabindex="0"
+        aria-label={props.options.find((option) => option.id === shown())?.label ?? shown()}
+        aria-valuemin={1}
+        aria-valuemax={props.options.length}
+        aria-valuenow={index() + 1}
+        aria-valuetext={props.options.find((option) => option.id === shown())?.label ?? shown()}
+        data-single={props.options.length <= 1 ? "" : undefined}
+        style={{ "--ratio": String(ratio()) } as JSX.CSSProperties}
+        onKeyDown={(event) => {
+          const step = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : 0
+          if (!step) return
+          event.preventDefault()
+          const next = props.options[index() + step]
+          if (next) pick(next.id)
+        }}
+        {...drag}
+      >
+        <span data-slot="variant-fill" />
+        <span data-slot="variant-knob" />
+        <div data-slot="variant-steps">
+          <For each={props.options}>
+            {(option, position) => (
+              <button
+                type="button"
+                tabindex="-1"
+                data-slot="variant-step"
+                data-active={position() === index() ? "" : undefined}
+                aria-pressed={position() === index()}
+                aria-label={option.label}
+                onClick={() => pick(option.id)}
+              >
+                <span data-slot="variant-dot" />
+              </button>
+            )}
+          </For>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function ComposerEditorSelect(props: {
   mobileDrawer?: boolean
   /** Size the menu to its longest option instead of the shared 160px minimum, with room before the check. */
   fitMenuToOptions?: boolean
+  variant?: boolean
   title: string
   keybind?: string[]
   options: ComposerOption[]
@@ -1145,21 +1238,38 @@ function ComposerEditorSelect(props: {
             <Menu.Portal>
               <Menu.Content
                 onCloseAutoFocus={focus.onCloseAutoFocus}
-                class={props.fitMenuToOptions ? "!min-w-0" : undefined}
+                class={
+                  props.variant
+                    ? "!min-w-0 !w-[212px] !p-1"
+                    : props.fitMenuToOptions
+                      ? "!min-w-0"
+                      : undefined
+                }
               >
-                <Menu.RadioGroup value={props.current} onChange={props.onSelect}>
-                  <For each={props.options}>
-                    {(option) => (
-                      <Menu.RadioItem
-                        value={option.id}
-                        class={props.fitMenuToOptions ? "capitalize !gap-6" : "capitalize"}
-                        closeOnSelect
-                      >
-                        {option.label}
-                      </Menu.RadioItem>
-                    )}
-                  </For>
-                </Menu.RadioGroup>
+                <Show
+                  when={props.variant}
+                  fallback={
+                    <Menu.RadioGroup value={props.current} onChange={props.onSelect}>
+                      <For each={props.options}>
+                        {(option) => (
+                          <Menu.RadioItem
+                            value={option.id}
+                            class={props.fitMenuToOptions ? "capitalize !gap-6" : "capitalize"}
+                            closeOnSelect
+                          >
+                            {option.label}
+                          </Menu.RadioItem>
+                        )}
+                      </For>
+                    </Menu.RadioGroup>
+                  }
+                >
+                  <ComposerVariantCard
+                    options={props.options}
+                    current={props.current}
+                    onSelect={(id) => props.onSelect(id)}
+                  />
+                </Show>
               </Menu.Content>
             </Menu.Portal>
           </Menu>

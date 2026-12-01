@@ -102,7 +102,8 @@ export function createHomeProjectsController(home: HomeController) {
     },
     utility: {
       settings: openSettings,
-      help: () => platform.openExternal(BRAND.issues),
+      // Everything ships from the one public repo; bug reports go to Telegram from the app menu.
+      help: () => platform.openExternal(BRAND.repo),
     },
   }
 }

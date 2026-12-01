@@ -1084,6 +1084,22 @@
   height: 16px;
 }
 
+/* The rail is an icon dock at 52px. The label stays in the DOM for the native tooltip and
+   for screen readers, but it must not wrap under the glyph: that turned the spine into a
+   column of stacked words. */
+[data-slot="vipercode-rail-label"],
+[data-slot="vipercode-rail-wordmark"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* The inspector toggle is the queue toggle's mirror: the same panel glyph opening on the other edge. */
 [data-slot="vipercode-rail-item"][data-flip] svg {
   transform: scaleX(-1);
@@ -1263,7 +1279,9 @@
   align-items: center;
   gap: 7px;
   height: 34px;
-  padding: 0 8px 0 14px;
+  /* Both sides sit on the same line as the card text below (12px scroll gutter + 13px card
+     padding), so the column reads centred instead of leaning left with a gap on the right. */
+  padding: 0 25px;
   border-bottom: 1px solid var(--vipercode-hair);
   color: var(--owl-violet-soft);
   font-size: 9px;
@@ -1858,7 +1876,7 @@
 
 /* ── the plane: one base tone, no competing backdrop ──────────────────── */
 
-[data-slot="vipercode-shell"] > main,
+[data-slot="vipercode-shell"] > div > main,
 [data-slot="vipercode-plane"] {
   background:
     radial-gradient(
@@ -1882,7 +1900,9 @@
 [data-slot="vipercode-inspector-scroll"] {
   gap: 10px;
   padding: 12px;
-  scrollbar-gutter: stable;
+  /* A one-sided gutter pushed every card left when the scrollbar was absent. Reserving the
+     column on both edges keeps the readings centred whether or not it is showing. */
+  scrollbar-gutter: stable both-edges;
 }
 
 [data-slot="vipercode-inspector"] [data-slot="vipercode-block"],
@@ -1936,8 +1956,6 @@
   max-width: 92px;
   height: 100%;
   padding: 0 20px 0 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   border: 0;
   border-radius: inherit;
   background: none;
@@ -1946,6 +1964,8 @@
   font-size: 10.5px;
   font-weight: 530;
   letter-spacing: -0.005em;
+  text-overflow: ellipsis;
+  overflow: hidden;
   cursor: pointer;
 }
 
@@ -1954,68 +1974,76 @@
   color: var(--v2-text-text-base);
 }
 
-[data-slot="vipercode-select"] option {
-  background: var(--v2-background-bg-layer-02);
+/* ── the queue's furniture: scope pills, the card shelf ───────────────────
+   The sidebar was rebuilt around a scope tablist and a card shelf, but the slots
+   arrived without rules, so the three filters rendered as one glued word and the
+   recent list sat flat on the card. These restore the pill track and the shelf. */
+
+[data-slot="vipercode-scope"] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--glass-r-pill);
+  background: color-mix(in srgb, var(--v2-background-bg-deep) 55%, transparent);
+}
+
+[data-slot="vipercode-scope-tab"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--glass-r-pill);
+  background: transparent;
+  color: var(--v2-text-text-faint);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 530;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition:
+    background-color 130ms ease,
+    color 130ms ease;
+}
+
+[data-slot="vipercode-scope-tab"]:hover {
   color: var(--v2-text-text-base);
 }
 
-[data-slot="vipercode-select"] svg {
-  position: absolute;
-  inset-inline-end: 6px;
-  width: 9px;
-  height: 9px;
-  pointer-events: none;
-  color: var(--v2-text-text-faint);
+[data-slot="vipercode-scope-tab"][data-active] {
+  background: var(--glass-sheen), color-mix(in srgb, var(--v2-text-text-base) 9%, transparent);
+  color: var(--v2-text-text-strong);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 8%, transparent);
 }
 
-[data-slot="vipercode-sessions"] {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--v2-text-text-base) 14%, transparent) transparent;
+[data-slot="vipercode-scope-tab"]:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--v2-border-border-focus);
 }
 
 [data-slot="vipercode-cards"] {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-top: auto;
-  padding-top: 8px;
-}
-
-[data-slot="vipercode-sidebar-bottom"] {
-  margin-top: 0;
+  padding-top: 2px;
 }
 
 [data-slot="vipercode-recent"] {
-  padding: 8px 8px 9px;
+  padding: 8px 9px 9px;
   border: 1px solid var(--glass-line);
-  border-radius: var(--glass-r);
-  background: var(--glass-sheen), color-mix(in srgb, var(--v2-background-bg-base) 40%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 7%, transparent);
+  border-radius: var(--glass-r-sm);
+  background: var(--glass-sheen), color-mix(in srgb, var(--v2-background-bg-base) 34%, transparent);
 }
 
-[data-slot="vipercode-recent"] > header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 20px;
-  padding: 0 2px;
-  color: var(--v2-text-text-faint);
-  font-size: 10px;
-  font-weight: 640;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
-[data-slot="vipercode-recent"] > header svg {
-  width: 11px;
-  height: 11px;
-}
-
-[data-slot="vipercode-recent"] > header [data-slot="vipercode-count"] {
-  margin-inline-start: auto;
+[data-slot="vipercode-recent"] [data-slot="vipercode-block-head"] {
+  margin-bottom: 3px;
 }
 
 [data-slot="vipercode-recent-row"] {
@@ -2023,24 +2051,20 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  height: 28px;
-  padding: 0 6px;
+  padding: 4px 6px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--v2-text-text-muted);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
   text-align: start;
   cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease;
 }
 
 [data-slot="vipercode-recent-row"]:hover,
 [data-slot="vipercode-recent-row"]:focus-visible {
-  background: color-mix(in srgb, var(--v2-text-text-base) 7%, transparent);
+  background: var(--v2-overlay-simple-overlay-hover);
   color: var(--v2-text-text-base);
   outline: none;
 }
@@ -2054,24 +2078,311 @@
 }
 
 [data-slot="vipercode-recent-row"] svg {
+  flex: 0 0 auto;
   width: 11px;
   height: 11px;
-  flex: 0 0 auto;
   color: var(--v2-text-text-faint);
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-[data-slot="vipercode-recent-row"]:hover svg,
-[data-slot="vipercode-recent-row"]:focus-visible svg {
-  opacity: 1;
 }
 
 [data-slot="vipercode-recent-empty"] {
   margin: 0;
-  padding: 2px 6px 4px;
+  padding: 2px 6px 1px;
   color: var(--v2-text-text-weak);
-  font-size: 11px;
+  font-size: 10.5px;
   line-height: 1.5;
 }
+
+/* ── swiss chrome ────────────────────────────────────────────────────────
+   One bar, ruled edges, tight gaps. The glass surfaces are gone: every panel
+   is a hairline on a flat fill, radii stay under 10px, and the only saturated
+   colour in the window is the one action. Appended so it lands after the glass
+   block above instead of fighting it rule by rule. */
+
+/* The bar is a rule, not a surface: same fill as the shell, one hairline under it. The
+   stock titlebar paints bg-deep, which cut a darker band across the top of the window. */
+[data-slot="vipercode-shell"] > [data-slot="titlebar-v2"] {
+  background: transparent;
+  border-bottom: 1px solid var(--v2-border-border-muted);
+}
+
+/* The vipercode theme maps the accent token to near-white, so the one action sets its own
+   blue instead of inheriting a muted product accent. */
+[data-slot="vipercode-shell"] {
+  --vipercode-accent: #3d7bfd;
+}
+
+[data-slot="vipercode-topbar"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding-inline: 4px 10px;
+  font-family: var(--v2-font-family-sans);
+}
+
+[data-slot="vipercode-topbar-brand"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 6px 0 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--v2-text-text-base);
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+[data-slot="vipercode-topbar-brand"]:hover {
+  color: var(--v2-text-text-strong);
+}
+
+[data-slot="vipercode-topbar-wordmark"] {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+[data-slot="vipercode-topbar-search"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 196px;
+  min-width: 96px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--v2-border-border-muted);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--v2-text-text-faint);
+  font: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+[data-slot="vipercode-topbar-search"] span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-slot="vipercode-topbar-search"]:hover,
+[data-slot="vipercode-topbar-search"]:focus-visible {
+  border-color: var(--v2-border-border-focus);
+  color: var(--v2-text-text-base);
+  outline: none;
+}
+
+[data-slot="vipercode-topbar-search"] svg,
+[data-slot="vipercode-topbar-new"] svg,
+[data-slot="vipercode-topbar-item"] svg {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+}
+
+[data-slot="vipercode-topbar-new"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--vipercode-accent);
+  color: #ffffff;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 120ms ease;
+}
+
+[data-slot="vipercode-topbar-new"]:hover {
+  filter: brightness(1.08);
+}
+
+[data-slot="vipercode-topbar-new"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--vipercode-accent) 45%, transparent);
+}
+
+[data-slot="vipercode-topbar-gap"] {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
+[data-slot="vipercode-topbar-items"] {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+[data-slot="vipercode-topbar-item"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--v2-text-text-muted);
+  font: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+[data-slot="vipercode-topbar-item"]:hover {
+  background: var(--v2-overlay-simple-overlay-hover);
+  color: var(--v2-text-text-base);
+}
+
+[data-slot="vipercode-topbar-item"]:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--v2-border-border-focus);
+}
+
+[data-slot="vipercode-topbar-item"][data-active] {
+  background: var(--v2-background-bg-layer-02);
+  color: var(--v2-text-text-strong);
+}
+
+[data-slot="vipercode-topbar-phase"] {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--v2-text-text-weaker);
+  transition: background-color 160ms ease;
+}
+
+[data-slot="vipercode-topbar-phase"][data-live] {
+  background: var(--v2-state-fg-success);
+}
+
+[data-slot="vipercode-topbar-phase"][data-phase="probing"],
+[data-slot="vipercode-topbar-phase"][data-phase="rotating"] {
+  background: var(--v2-state-fg-warning);
+  animation: vipercode-topbar-phase 900ms ease-in-out infinite alternate;
+}
+
+[data-slot="vipercode-topbar-phase"][data-phase="error"] {
+  background: var(--v2-state-fg-danger);
+}
+
+@keyframes vipercode-topbar-phase {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The queue, tightened: flat panels, hairline rules, no glow. */
+[data-slot="vipercode-scope"] {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: transparent;
+  border-color: var(--v2-border-border-muted);
+}
+
+[data-slot="vipercode-scope-tab"] {
+  height: 24px;
+  border-radius: 5px;
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+[data-slot="vipercode-scope-tab"][data-active] {
+  background: var(--v2-background-bg-layer-02);
+  box-shadow: none;
+  color: var(--v2-text-text-strong);
+}
+
+[data-slot="vipercode-cards"] {
+  gap: 6px;
+}
+
+[data-slot="vipercode-recent"] {
+  padding: 7px 7px 8px;
+  border-radius: 8px;
+  background: transparent;
+  border-color: var(--v2-border-border-muted);
+}
+
+[data-slot="vipercode-recent-row"] {
+  padding: 4px 5px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+
+/* The inspector's egress card reads in four tight rows: head, exit, actions, status.
+   The exit line must never wrap — a 39-character IPv6 plus its colo badge used to push
+   the badge onto a second line, which is what made the card look broken. */
+[data-slot="vipercode-inspector"] [data-slot="vipercode-egress"] {
+  gap: 7px;
+  padding: 10px 10px 11px;
+}
+
+[data-slot="vipercode-egress-trace"] {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+[data-slot="vipercode-egress-ip"] {
+  flex: 1 1 auto;
+}
+
+/* The inspector is 268px wide: an IPv6 and a colo badge cannot share that line without one
+   of them clipping, so the card keeps the address and the panel carries the badge. */
+[data-slot="vipercode-inspector"] [data-slot="vipercode-egress-loc"] {
+  display: none;
+}
+
+[data-slot="vipercode-egress-status"] {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  line-height: 1.4;
+}
+
+/* The inspector's Rotate control spins its own icon while a rotation runs, so the
+   label and the button keep their width and the block never reflows. */
+[data-slot="vipercode-rotate"][data-rotating] svg {
+  animation: vipercode-spin 900ms linear infinite;
+  transform-origin: 50% 50%;
+}
+
+@keyframes vipercode-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="vipercode-rotate"][data-rotating] svg {
+    animation-duration: 2s;
+  }
+}
+
 

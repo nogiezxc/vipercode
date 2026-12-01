@@ -17,7 +17,7 @@ import { spawn, type ChildProcess } from "node:child_process"
 import { closeSync, existsSync, openSync, writeSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { run } from "./exec"
+import { run, type RunResult } from "./exec"
 import { probe } from "./trace"
 
 /**
@@ -233,6 +233,26 @@ export class Warp {
     } catch {}
   }
 
+  /**
+   * One daemon control verb, retried once when the deadline fired.
+   *
+   * `mode proxy` and `proxy port` answer from local IPC, but a daemon in the middle of a
+   * MASQUE handshake can hold the request past the budget. The first call times out, the
+   * verb is idempotent, so a single retry with a longer deadline recovers it instead of
+   * failing the rotation.
+   */
+  async #control(args: readonly string[]) {
+    const first = await this.#cli(args, CONTROL_TIMEOUT_MS)
+    if (!first.timedOut) return first
+    return this.#cli(args, CONTROL_TIMEOUT_MS * 3)
+  }
+
+  /** A control verb that failed for a reason, in words the panel can show. */
+  #controlFailure(verb: string, result: RunResult) {
+    if (result.timedOut) return `the WARP daemon did not answer "${verb}" in time`
+    return firstLine(result.stderr) || firstLine(result.stdout) || `warp-cli refused "${verb}" (exit ${result.code})`
+  }
+
   async #cli(args: readonly string[], timeoutMs: number) {
     const binary = await this.find()
     if (!binary) return { code: 127, stdout: "", stderr: "warp-cli not installed", timedOut: false }
@@ -274,13 +294,14 @@ export class Warp {
       await this.#cli(["tunnel", "protocol", "set", "MASQUE"], CONTROL_TIMEOUT_MS)
     }
 
-    // Mode and port are independent daemon settings; one round-trip instead of two.
-    const [mode, portSet] = await Promise.all([
-      this.#cli(["mode", "proxy"], CONTROL_TIMEOUT_MS),
-      this.#cli(["proxy", "port", String(port)], CONTROL_TIMEOUT_MS),
-    ])
-    if (mode.code !== 0) return firstLine(mode.stderr) || `mode proxy exited ${mode.code}`
-    if (portSet.code !== 0) return firstLine(portSet.stderr) || `proxy port exited ${portSet.code}`
+    // Mode then port, not both at once. The daemon serializes its own verbs, and a rotation
+    // that arrives while it is renegotiating the tunnel made the second call miss the control
+    // budget and surface as "mode proxy exited 124". Two round-trips cost ~100ms; a missed
+    // proxy mode costs a whole rotation.
+    const mode = await this.#control(["mode", "proxy"])
+    if (mode.code !== 0) return this.#controlFailure("mode proxy", mode)
+    const portSet = await this.#control(["proxy", "port", String(port)])
+    if (portSet.code !== 0) return this.#controlFailure("proxy port", portSet)
 
     // One cheap status read decides whether a connect is needed at all. Waiting first was
     // the old shape and it stalled every fresh registration for the whole connect budget.

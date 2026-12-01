@@ -240,6 +240,7 @@ export function EgressPanel() {
                         variant="ghost"
                         size="small"
                         icon="refresh"
+                        data-rotating={busy() !== null ? "" : undefined}
                         disabled={busy() !== null}
                         onClick={() => void rotate(lane)}
                       >

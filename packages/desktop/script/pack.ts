@@ -29,11 +29,17 @@ process.chdir(dir)
 
 await rm("dist", { recursive: true, force: true })
 
-// The installer pass takes an already packed app as its input, so it must not delete the
-// directory that input lives in. Only a fresh pack clears the output tree.
-if (!app) await rm(out, { recursive: true, force: true })
-
 await mkdir(out, { recursive: true })
+
+// The unpacked app under out/app is the copy we launch and test between builds, so a fresh pack
+// keeps it alive instead of wiping the tree. Staged installers from an older run still go, but the
+// app is only replaced once the new one is packed and ready to swap in.
+if (!app) {
+  for (const entry of await readdir(out, { withFileTypes: true })) {
+    if (entry.name === "app") continue
+    await rm(path.join(out, entry.name), { recursive: true, force: true })
+  }
+}
 
 if (app) {
   // The installer uses the channel's icons; the rest of the app is already built and signed.
@@ -74,7 +80,23 @@ if (!app && os === "win") {
   await $`bunx electron-builder ${flags} --dir`
   const unpacked = path.join("dist", cli.cpu === "arm64" ? "win-arm64-unpacked" : "win-unpacked")
   await writeUpdateConfig(path.join(unpacked, "resources"))
-  await cp(unpacked, path.join(out, "app"), { recursive: true })
+  await replaceApp(unpacked, path.join(out, "app"))
+}
+
+// Swaps the packed app into place. A copy still running from the old directory holds its exe open,
+// so the wait gives the window it takes to close instead of failing the whole pack on EBUSY.
+async function replaceApp(from: string, to: string) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rm(to, { recursive: true, force: true })
+      break
+    } catch {
+      if (attempt >= 20) throw new Error(`close the app running from ${to} and run pack again`)
+      await Bun.sleep(500)
+    }
+  }
+
+  await cp(from, to, { recursive: true })
 }
 
 await $`bun ./script/checksums.ts ${out}`

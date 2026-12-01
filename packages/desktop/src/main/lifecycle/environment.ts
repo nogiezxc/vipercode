@@ -2,11 +2,13 @@ import http from "node:http"
 import path from "node:path"
 import { getCACertificates, setDefaultCACertificates } from "node:tls"
 import { app } from "electron"
+import log from "electron-log/main.js"
 import { Effect, Path } from "effect"
 import { DesktopPaths } from "../paths"
 import { getUserShell, loadShellEnv } from "../service/shell-env"
 import { registerRendererProtocol, setDockIcon, setProtocolReporter } from "../windows"
 import { scoped } from "../native/logging"
+import { adoptLegacyEngineData } from "../storage/legacy-engine"
 import { applySpellcheck, spellcheckMenuItems } from "../native/spellcheck"
 import { nativeT } from "../native/translations"
 
@@ -80,6 +82,15 @@ export const isolateEngineEnvironment = Effect.sync(() => {
   delete process.env.OPENCODE_CONFIG
   delete process.env.OPENCODE_CONFIG_CONTENT
   delete process.env.OPENCODE_CONFIG_DIR
+
+  // An older build wrote its sessions to the machine's default root. Adopt them before the
+  // engine opens the store, or the first upgrade looks like every conversation was deleted.
+  try {
+    const adopted = adoptLegacyEngineData(path.join(root, "data"))
+    if (adopted) log.info("sessions adopted", { from: adopted })
+  } catch (error) {
+    log.warn("session adoption failed", { error })
+  }
 })
 
 export const prepareDesktop = Effect.gen(function* () {

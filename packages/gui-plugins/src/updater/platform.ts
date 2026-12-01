@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs"
+import { join } from "node:path"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { app, autoUpdater } from "electron"
@@ -41,6 +43,11 @@ export const make = Effect.fn("Updater.platform")(function* (channel: string) {
   return {
     checkForUpdate: Effect.tryPromise({
       try: async () => {
+        // A tree packed without a publish target has no feed, and electron-updater answers with the
+        // path of the missing file. Name the real condition instead of leaking a filesystem error.
+        if (!existsSync(join(process.resourcesPath, "app-update.yml")))
+          throw new Error("This build was packed without an update feed")
+
         const result = await updateClient.checkForUpdates()
 
         if (!result?.isUpdateAvailable) return undefined

@@ -116,8 +116,11 @@ export function ComposerEditorDictation(props: { controller: ComposerEditorModel
           type="button"
           size="small"
           variant="ghost"
-          class="size-7 rounded-md p-[6px]"
-          classList={{ "text-v2-state-fg-danger": listening() }}
+          class="size-8 rounded-full p-0 transition-colors duration-150"
+          classList={{
+            "text-v2-state-fg-danger": listening(),
+            "bg-v2-state-bg-danger": listening(),
+          }}
           aria-label={listening() ? "Stop dictation" : "Start dictation"}
           aria-pressed={listening()}
           onPointerDown={down}

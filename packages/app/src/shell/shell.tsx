@@ -13,7 +13,7 @@ import { useGlobal } from "@/runtime/server/runtime"
 import { useServers } from "@/runtime/server/registry"
 import { useTabs } from "@/shell/tabs/tabs"
 import { VipercodeSidebar } from "@/shell/vipercode/sidebar"
-import { VipercodeRail } from "@/shell/vipercode/rail"
+import { VipercodeTopbar } from "@/shell/vipercode/topbar"
 import { VipercodeInspector } from "@/shell/vipercode/inspector"
 import "./vipercode/vipercode.css"
 
@@ -144,17 +144,20 @@ export default function Layout(props: ParentProps) {
         "--session-header-inset-end": "12px",
       }}
     >
-      <Titlebar minimal />
-      <div class="flex flex-1 min-h-0 min-w-0 flex-row">
-        <VipercodeRail
+      {/* One bar owns the chrome: mark, search, the single action, and the toggles. The
+          titlebar lends it the row so there is never a second strip stacked underneath. */}
+      <Titlebar minimal>
+        <VipercodeTopbar
           queueOpen={queueOpen()}
           onToggleQueue={toggleSidebar}
           inspector={narrow() ? undefined : { open: inspectorOpen(), toggle: toggleInspector }}
         />
-        <Show when={queueOpen() && !mobile()}>
-          <VipercodeSidebar />
-        </Show>
-        <main
+      </Titlebar>
+      <div class="flex flex-1 min-h-0 min-w-0 flex-row">
+          <Show when={queueOpen() && !mobile()}>
+            <VipercodeSidebar />
+          </Show>
+          <main
           class="flex-1 min-h-0 min-w-0 overflow-x-hidden flex flex-col items-start contain-content"
           style={{
             "padding-top": bottomTitlebar() ? "env(safe-area-inset-top, 0px)" : "0px",
@@ -171,9 +174,9 @@ export default function Layout(props: ParentProps) {
             <Suspense>{props.children}</Suspense>
           </PluginServerCover>
         </main>
-        <Show when={inspectorOpen() && !narrow()}>
-          <VipercodeInspector onClose={toggleInspector} />
-        </Show>
+          <Show when={inspectorOpen() && !narrow()}>
+            <VipercodeInspector onClose={toggleInspector} />
+          </Show>
       </div>
       {/* On touch devices the active composer moves its actions here: the bottom edge, or the top of the keyboard.
           Last in order, so it stays below a bottom titlebar. */}

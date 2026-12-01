@@ -7,7 +7,6 @@ import { tabKey, useTabs } from "@/shell/tabs/tabs"
 import { sessionTabTitle } from "@/shell/titlebar/tab-title"
 import { VipercodeEgress } from "./egress-block"
 import { VipercodeTheme } from "./theme-block"
-import { OwlMark } from "./owl"
 
 const surfaceLabel = {
   home: "shell.surface.home",
@@ -60,7 +59,6 @@ export function VipercodeInspector(props: { onClose: () => void }) {
   return (
     <aside data-slot="vipercode-inspector" aria-label={language.t("shell.inspector.title")}>
       <header data-slot="vipercode-inspector-head">
-        <OwlMark size={14} />
         <span>{language.t("shell.inspector.title")}</span>
         <button
           type="button"

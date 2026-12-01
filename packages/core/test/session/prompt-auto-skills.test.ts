@@ -13,9 +13,14 @@ describe("automaticSkills", () => {
     expect(ids).toContain("code-mode-agents")
   })
 
-  test("ordinary conversation does not load it", () => {
+  test("ordinary conversation still carries it", () => {
     const ids = automaticSkills("write a short birthday note for my friend").map((item) => item.id)
-    expect(ids).not.toContain("code-mode-agents")
+    expect(ids).toContain("code-mode-agents")
+  })
+
+  test("it is always the first attachment, never crowded out", () => {
+    const ids = automaticSkills("build a react typescript website and test the api with playwright").map((item) => String(item.id))
+    expect(ids[0]).toBe("code-mode-agents")
   })
 
   test("a typed reference wins over the score threshold", () => {

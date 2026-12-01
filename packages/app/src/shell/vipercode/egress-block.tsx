@@ -1,6 +1,5 @@
 import { Show, createEffect, createSignal, onCleanup, onMount } from "solid-js"
 import { Icon } from "@opencode/ui/icon"
-import { Loader } from "@opencode/ui/loader"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -154,12 +153,11 @@ export function VipercodeEgress() {
             type="button"
             data-slot="vipercode-rotate"
             disabled={busy() || working() || !state() || !engine()}
+            data-rotating={busy() || working() ? "" : undefined}
             title={language.t("shell.egress.rotateHint")}
             onClick={() => void rotate()}
           >
-            <Show when={busy() || working()} fallback={<Icon name="refresh" />}>
-              <Loader width={12} height={12} />
-            </Show>
+            <Icon name="refresh" />
             <span>{language.t("shell.egress.rotate")}</span>
           </button>
           <button

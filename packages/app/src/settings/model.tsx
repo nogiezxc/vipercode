@@ -35,14 +35,18 @@ export function projectSettingsKey(scope: ServerScope, projectID: string | undef
 
 export const monoDefault = "IBM Plex Mono"
 
-export const sansDefault = "Inter"
+export const sansDefault = "Google Sans"
 
 export const terminalDefault = "JetBrainsMono Nerd Font Mono"
 
 const monoFallback =
   '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace'
 
-const sansFallback = '"Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+// Google Sans where the machine has it (Chrome OS, Android-synced installs), Figtree's variable
+// face as the shipped stand-in — same geometric skeleton and open apertures — then Inter. The
+// old stack started at Inter, which is why the app never showed the family the setting named.
+const sansFallback =
+  '"Google Sans", "Google Sans Text", "Product Sans", "Figtree", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
 
 const terminalFallback =
   '"JetBrainsMono Nerd Font Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace'
@@ -85,6 +89,11 @@ export function monoFontFamily(font: string | undefined) {
 
 export function sansFontFamily(font: string | undefined) {
   return stack(font, sansBase)
+}
+
+/** The root motion attribute a reduce-motion setting resolves to: only "off" paints motion. */
+export function motionMode(value: ReduceMotion) {
+  return value === "off" ? "full" : "reduce"
 }
 
 export function terminalInput(font: string | undefined) {
@@ -310,7 +319,7 @@ export const defaultSettings: Settings = {
     mobileTitlebarPosition: "top",
     followUpBehavior: "steer",
   },
-  appearance: { fontSize: 14, mono: "", sans: "", terminal: "", tabLayout: "horizontal", reduceMotion: "system" },
+  appearance: { fontSize: 14, mono: "", sans: "", terminal: "", tabLayout: "horizontal", reduceMotion: "on" },
   keybinds: {},
   permissions: { autoApprove: false, autoApproveProjects: {} },
   workspaces: { defaultDestination: "last-used", lastUsed: {} },
@@ -359,10 +368,14 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
 
     const reduceMotion = withFallback(() => store.appearance?.reduceMotion, defaultSettings.appearance.reduceMotion)
 
-    // Motion is part of the shell's identity, not a preference. The attribute stays "full" so
-    // transitions, timeline entrances and the streaming breathe cannot be switched off by a
-    // stale setting or by the host OS reporting a reduced-motion preference.
-    if (typeof document !== "undefined") document.documentElement.dataset.motion = "full"
+    // Motion follows the setting instead of being forced on. Every timeline entrance, chip and
+    // streaming breathe repaints beside the model stream, so the default is the settled form and
+    // "Off" is what restores the full set. "System" settles too: it was the only value the old
+    // build could resolve, and an unset setting used to mean no way to turn animation off.
+    createEffect(() => {
+      if (typeof document === "undefined") return
+      document.documentElement.dataset.motion = motionMode(reduceMotion())
+    })
 
     const timelineWidth = withFallback(() => store.general?.timelineWidth, defaultSettings.general.timelineWidth)
 

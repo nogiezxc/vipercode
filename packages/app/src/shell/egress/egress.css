@@ -44,27 +44,41 @@
 
 /* ── the panel ───────────────────────────────────────────────────────────── */
 
+/* The base dialog sizes its container from [data-component][data-size], which outranks a
+   single class, so these carry !important or the panel falls back to the stock 980x600 box. */
 .egress-dialog {
-  width: min(calc(100vw - 48px), 880px);
-  height: min(calc(100vh - 72px), 740px);
+  width: min(calc(100vw - 48px), 1000px) !important;
+  /* The dialog is as tall as its content until the window runs out, then the body scrolls.
+     A fixed height was why the last card was cut off with no scrollbar to reach it. */
+  height: auto !important;
+  /* Fit the window instead of setting a floor: a 520px minimum on a short window pushed the
+     footer past the frame, which is the "broken" look the panel had. */
+  min-height: 0 !important;
+  max-height: min(calc(100vh - 48px), 780px) !important;
 }
 
 .egress-dialog [data-slot="dialog-content"] {
+  min-height: 0;
   overflow: hidden;
 }
 
-.egress-panel {
+/* The base dialog body hides its overflow; the panel is the scroller, and this rule has to
+   outrank the attribute selector for the scrollbar to exist at all. */
+.egress-dialog [data-slot="dialog-body"].egress-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas:
-    "now warp"
-    "behaviour history";
+    "now now"
+    "warp history"
+    "behaviour behaviour";
   align-content: start;
   align-items: start;
-  gap: 20px 24px;
+  gap: 12px 14px;
   min-width: 0;
   min-height: 0;
-  padding: 0 20px 18px;
+  padding: 0 16px 16px;
+  /* !important: the base dialog body is a flex column and outranks the pane grid otherwise. */
+  display: grid !important;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-gutter: stable;
@@ -91,14 +105,14 @@
   grid-area: behaviour;
 }
 
-@media (max-width: 720px) {
-  .egress-panel {
+@media (max-width: 760px) {
+  .egress-dialog [data-slot="dialog-body"].egress-panel {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "now"
       "warp"
-      "behaviour"
-      "history";
+      "history"
+      "behaviour";
     padding: 0 16px 16px;
   }
 }
@@ -107,8 +121,8 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 7px;
+  padding: 7px 9px;
+  border-radius: 6px;
   border: 1px solid var(--v2-border-border-muted);
   background: var(--v2-background-bg-layer-01);
   font-size: 12px;
@@ -136,24 +150,21 @@
 [data-slot="egress-section"] {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding: 14px;
+  padding: 12px;
   border: 1px solid var(--v2-border-border-muted);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--v2-background-bg-layer-01) 70%, transparent);
-}
-
-[data-slot="egress-section-head"] {
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--v2-border-border-muted);
+  border-radius: 8px;
+  background: var(--v2-background-bg-layer-01);
 }
 
 [data-slot="egress-section-head"] {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 22px;
+  gap: 8px;
+  min-height: 20px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--v2-border-border-muted);
 }
 
 [data-slot="egress-section-head"] h3 {
@@ -163,7 +174,10 @@
   color: var(--v2-text-text-muted);
 }
 
-[data-slot="egress-section-head"] > :last-child {
+/* The phase pill, the Check button and the "unsaved" flag ride the right edge. Excluding
+   the heading matters: when a pane has nothing else, the h3 IS the last child, and the old
+   rule pushed "Behaviour" to the far right of its own header. */
+[data-slot="egress-section-head"] > :not(h3):last-child {
   margin-inline-start: auto;
 }
 
@@ -243,15 +257,14 @@
   grid-column: span 2;
 }
 
-/* Wide windows: three short columns beat two tall ones, so the readout and the
-   sections under it fit the dialog instead of ending in a cut row. */
-@media (min-width: 1000px) {
+/* The readout is full width now, so it reads in one band of four short cells instead of
+   two tall columns with an empty half beside them. The endpoint takes two cells, the
+   provider line takes the remainder of the last row, and nothing is left blank. */
+@media (min-width: 780px) {
   [data-slot="egress-readout"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  /* The endpoint keeps two columns, so colo fills the third beside it. Spanning it
-     the whole width left colo alone in a row with two empty cells beside it. */
   [data-slot="egress-readout"] > div[data-slot="egress-wide"] {
     grid-column: span 3;
   }
@@ -373,8 +386,14 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border-radius: 8px;
+  border-radius: 6px;
   overflow: hidden;
+  /* Forty records made the History card the tallest thing in the dialog and stretched the
+     WARP card beside it into a half-empty column. The list scrolls in place instead. */
+  max-height: 228px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
 }
 
 [data-slot="egress-history"] li {
@@ -428,37 +447,75 @@
   color: var(--v2-text-text-faint);
 }
 
+/* The form reads top-down: a toggle row per behaviour, then a two-column field grid with
+   the label above the input and the hint under it. Side-by-side label/input columns were
+   what squeezed "Verify the new exit" onto two lines and clipped the provider values. */
 [data-slot="egress-form"] {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 10px 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
 }
 
 [data-slot="egress-form"] > [data-component="switch"] {
   grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label control"
+    "desc control";
+  align-items: center;
+  gap: 2px 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--v2-border-border-muted);
+}
+
+[data-slot="egress-form"] > [data-component="switch"]:last-of-type {
+  border-bottom: 0;
+}
+
+[data-slot="egress-form"] [data-slot="switch-label"] {
+  grid-area: label;
+  white-space: nowrap;
+}
+
+[data-slot="egress-form"] [data-slot="switch-description"] {
+  grid-area: desc;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--v2-text-text-faint);
+}
+
+[data-slot="egress-form"] [data-slot="switch-control"] {
+  grid-area: control;
 }
 
 [data-slot="egress-field"] {
   display: grid;
-  grid-template-columns: auto minmax(64px, 88px);
-  align-items: center;
-  gap: 4px 8px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 4px;
   font-size: 12px;
   color: var(--v2-text-text-base);
 }
 
 [data-slot="egress-field"][data-wide] {
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-column: 1 / -1;
 }
 
 [data-slot="egress-field"] > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--v2-text-text-muted);
+  font-size: 11.5px;
 }
 
 [data-slot="egress-field"] input {
-  grid-column: 2;
+  grid-column: 1;
   min-width: 0;
-  height: 40px;
+  width: 100%;
+  height: 30px;
   padding: 0 8px;
   border: 1px solid var(--v2-border-border-base);
   border-radius: 6px;
@@ -466,7 +523,7 @@
   color: var(--v2-text-text-base);
   font: inherit;
   font-family: var(--v2-font-family-code);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 [data-slot="egress-field"] input:focus-visible {
@@ -480,8 +537,31 @@
 }
 
 [data-slot="egress-field"] em {
-  grid-column: 2;
+  grid-column: 1 / -1;
   font-size: 10px;
   font-style: normal;
+  line-height: 1.45;
   color: var(--v2-text-text-faint);
+}
+
+/* ── motion: the rotate icon turns while a rotation runs ─────────────────────
+   The icon is the button's whole readout, so it spins in place instead of being
+   swapped for a loader; the label stays put and the row never changes width. */
+@keyframes egress-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+[data-slot="egress-card-actions"] button[data-rotating] svg,
+[data-slot="vipercode-rotate"][data-rotating] svg {
+  animation: egress-spin 900ms linear infinite;
+  transform-origin: 50% 50%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="egress-card-actions"] button[data-rotating] svg,
+  [data-slot="vipercode-rotate"][data-rotating] svg {
+    animation-duration: 2s;
+  }
 }

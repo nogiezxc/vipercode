@@ -72,8 +72,12 @@ const SESSION_EXIT_LIMIT = 6
  * Long enough that the previous tunnel is really gone before the next registration, short
  * enough that a limit line is answered in the same breath. A rotate that arrives during one
  * already running joins it, so this wait is paid once per rotation, not per caller.
+ *
+ * Five seconds is the settle the provider buckets need: the previous exit keeps being billed
+ * for a few seconds after the tunnel moves, and a registration that lands inside that window
+ * hands back a /64 the account already spent. Measured from the end of the last rotation.
  */
-const ROTATE_COOLDOWN_MS = 500
+const ROTATE_COOLDOWN_MS = 5_000
 /**
  * The shortest a rotation is allowed to take, in ms.
  *
@@ -249,6 +253,8 @@ export class InfiniteEngine extends EventEmitter {
   #laneProxy = new LaneProxy()
   /** When the last rotation started, so the cooldown floor is measured from a real rotation. */
   #rotateAt = 0
+  /** When the last rotation finished, so the settle is measured from the tunnel really moving. */
+  #rotateEndAt = 0
   #recentHits = new Map<string, number>()
   /** Identity cycles spent on the current limit event; the next event resets it. */
   #cycles = 0
@@ -559,6 +565,7 @@ export class InfiniteEngine extends EventEmitter {
       }))
       .finally(() => {
         this.#rotating = null
+        this.#rotateEndAt = Date.now()
         // The session scope belongs to the rotation, not to later repairs.
         this.#session = ""
       })
@@ -578,9 +585,10 @@ export class InfiniteEngine extends EventEmitter {
     // The address the session just failed on belongs to its history too, even when a manual
     // rotate put it there: the next rotation must not hand it back.
     if (sessionID && this.#trace?.ipv6) this.#rememberSessionExit(this.#trace.ipv6)
-    // Half a second between rotations, then straight onto the next registration. Measured from
-    // the previous rotation's own start, so waiting happens here and nowhere else.
-    const cooldown = this.#rotateAt + ROTATE_COOLDOWN_MS - Date.now()
+    // Five seconds after the previous rotation finished, then straight onto the next
+    // registration. Measured from the previous rotation's end, so a slow hop never eats the
+    // settle time and a fast one never stacks extra wait.
+    const cooldown = this.#rotateEndAt + ROTATE_COOLDOWN_MS - Date.now()
     if (cooldown > 0) await sleep(cooldown)
     this.#rotateAt = Date.now()
     const started = this.#rotateAt

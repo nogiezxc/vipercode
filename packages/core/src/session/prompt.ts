@@ -257,19 +257,16 @@ function positiveInt(value: string | null) {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 /** Wording that makes a prompt software work instead of conversation. */
-const CODE_MODE_INTENT =
-  /\b(code|coding|bug|fix|error|test|tests|build|compile|typecheck|lint|refactor|implement|function|component|api|database|repo|repository|script|package|dependency|react|typescript|javascript|python|rust|golang|css|html|ui|frontend|backend|server|cli|debug|web|website|site|browser|http|url|network|docker|container|git|deploy|install|config|setup|terminal|shell|sql|query|json|yaml|markdown|docs|documentation|screenshot|playwright|mcp|skill|agent|session|electron|node|bun)\b/i
-
 /**
  * Skills the prompt itself earns.
  *
- * The user attached nothing, so the same deterministic detector the picker uses ranks the
- * prompt. An explicit `@skill` or `/skill` reference wins; Code Mode agents is added for
- * software wording; strongly ranked catalog skills fill the remaining slots. Two catalog
- * skills are allowed beside Code Mode so a UI request can pair a design skill with a test
- * skill instead of losing one to the other. Weak matches and the two broad built-ins stay
- * suggestions: auto-attaching them spends context on every turn and makes the session
- * noisier, not cleaner.
+ * Code Mode agents is the floor of every session: a turn that browses, builds, or runs
+ * anything needs its conventions, and deciding that per prompt left half the sessions
+ * without it. It is attached first so the budget can never crowd it out. An explicit
+ * `@skill` or `/skill` reference still wins a slot, then the deterministic detector the
+ * picker uses fills the rest. Weak matches and the two broad built-ins stay suggestions:
+ * auto-attaching them spends context on every turn and makes the session noisier, not
+ * cleaner.
  */
 const AUTO_EXCLUDED = new Set(["opencode", "report"])
 export function automaticSkills(text: string): PromptInput.SkillAttachment[] {
@@ -285,7 +282,7 @@ export function automaticSkills(text: string): PromptInput.SkillAttachment[] {
     add(Skills.resolve(match[1])?.id)
   }
 
-  if (CODE_MODE_INTENT.test(text)) add("code-mode-agents")
+  add("code-mode-agents")
 
   for (const match of Skills.detect(text, Skills.empty, { limit: 5 })) {
     if (match.score < 18) continue

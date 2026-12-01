@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Match, on, onCleanup, Show, Switch, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, Match, on, onCleanup, Show, Switch, untrack, type JSX } from "solid-js"
 import { Portal } from "solid-js/web"
 import { useLocation } from "@solidjs/router"
 import { uuid } from "@opencode/util/uuid"
@@ -70,7 +70,7 @@ const macTrafficLightsTopClearance = 28
 // titlebar row stays 16px clear of it, as ChatGPT's phone header does. Without one, 8px matches the content gap below.
 const mobileTopClearance = "max(8px, min(16px, env(safe-area-inset-top, 0px) * 1000))"
 
-export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement }; minimal?: boolean }) {
+export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement }; minimal?: boolean; children?: JSX.Element }) {
   const platform = usePlatform()
   const command = useCommand()
   const language = useLanguage()
@@ -822,8 +822,16 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement }; minima
                     )}
                   </Show>
                 </Show>
-                <Show when={!mobile()}>
-                  <div class="flex-1" />
+                {/* A minimal titlebar lends its row to the app's own chrome instead of leaving it empty. */}
+                <Show
+                  when={!mobile() && !!props.minimal && !!props.children}
+                  fallback={
+                    <Show when={!mobile()}>
+                      <div class="flex-1" />
+                    </Show>
+                  }
+                >
+                  <div class="flex min-w-0 flex-1 items-center">{props.children}</div>
                 </Show>
                 <Show when={!props.verticalTabs}>
                   <div class="relative z-20 flex shrink-0 items-center justify-end gap-0 overflow-visible">

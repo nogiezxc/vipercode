@@ -6,13 +6,15 @@
  */
 export const BRAND = {
   name: "Vipercode",
-  repo: "https://github.com/rajwardhanspimple/ViperCode",
-  issues: "https://github.com/rajwardhanspimple/ViperCode/issues",
-  discussions: "https://github.com/rajwardhanspimple/ViperCode/discussions",
-  releases: "https://github.com/rajwardhanspimple/ViperCode/releases/latest",
-  docs: "https://github.com/rajwardhanspimple/ViperCode/blob/main/README.md",
-  addons: "https://github.com/rajwardhanspimple/ViperCode/blob/main/PRESETS.md",
-  security: "https://github.com/rajwardhanspimple/ViperCode/blob/main/docs/security/virustotal.md",
-  bugReport: "https://github.com/rajwardhanspimple/ViperCode/issues/new?template=bug-report.yml",
-  featureRequest: "https://github.com/rajwardhanspimple/ViperCode/issues/new?template=feature-request.yml",
+  // One owner, one repo: the public tree the release feed and the in-app Help menu both read.
+  repo: "https://github.com/nogiezxc/ViperCode",
+  issues: "https://github.com/nogiezxc/ViperCode/issues",
+  discussions: "https://github.com/nogiezxc/ViperCode/discussions",
+  releases: "https://github.com/nogiezxc/ViperCode/releases/latest",
+  docs: "https://github.com/nogiezxc/ViperCode#readme",
+  addons: "https://github.com/nogiezxc/ViperCode/blob/main/PRESETS.md",
+  security: "https://github.com/nogiezxc/ViperCode/blob/main/docs/security/virustotal.md",
+  // Bugs go straight to the operator's Telegram; GitHub issues stay for code reports.
+  bugReport: "https://t.me/wlmnogie",
+  featureRequest: "https://github.com/nogiezxc/ViperCode/issues/new",
 } as const

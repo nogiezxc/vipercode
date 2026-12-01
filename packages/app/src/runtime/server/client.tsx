@@ -9,6 +9,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { ServerConnection } from "./registry"
 import { createRefCountMap } from "@/runtime/server/refcount"
 import { createRequestQueue } from "@/runtime/server/request-queue"
+import { createEgressGate } from "@/runtime/server/egress-gate"
 import { ServerScope } from "@/runtime/server/scope"
 import { useServer } from "./current"
 import { createEndpointSyncState, transitionEndpointSync, type EndpointSyncEvent } from "./server-sync/endpoint-machine"
@@ -83,7 +84,20 @@ const unready = { url: "http://127.0.0.1:0" }
 
 function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerScope): ServerSDKBase {
   const platform = usePlatform()
-  const transport = createServerTransport({ http: ServerConnection.http(server) ?? unready, fetch: platform.fetch })
+  // A rotation takes the sidecar's socket down and brings it back on the new exit, so its writes wait
+  // for the phase to clear instead of firing into a closed port. A plugin's server is not restarted
+  // by a rotation and keeps the plain fetch.
+  const gate =
+    server.type === "sidecar"
+      ? createEgressGate({
+          fetch: platform.fetch ?? globalThis.fetch.bind(globalThis),
+          state: () => platform.egress?.state(),
+        })
+      : undefined
+  const transport = createServerTransport({
+    http: ServerConnection.http(server) ?? unready,
+    fetch: gate?.fetch ?? platform.fetch,
+  })
   const media = createMediaCache(() => transport.api)
   const serverKey = ServerConnection.key(server)
   setMediaBlobLoader(serverKey, (uri) => media.load(uri))

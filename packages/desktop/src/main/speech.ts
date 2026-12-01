@@ -18,6 +18,17 @@ let pendingStart = false
 let active: WebContents | undefined
 let commandFile: string | undefined
 let idle: ReturnType<typeof setTimeout> | undefined
+// Whether the recogniser is currently capturing, as the helper last reported it. A press that never
+// reaches this state is a start that failed, which the watchdog below turns into a sentence.
+let running = false
+// Set when this process asked the helper to exit, so its own exit is not reported as a crash.
+let expectedExit = false
+let startWatchdog: ReturnType<typeof setTimeout> | undefined
+
+function disarmStart() {
+  if (startWatchdog) clearTimeout(startWatchdog)
+  startWatchdog = undefined
+}
 
 // The helper holds the recogniser, its grammar, and a PowerShell runtime: 80 MB idle, which is
 // most of a window's worth for a feature used in bursts. It starts on the first press and shuts
@@ -41,12 +52,15 @@ function armIdle() {
 /** Ask the helper to exit. Kept separate so idle quit and app quit share one path. */
 function shutdown() {
   if (!child) return
+  disarmStart()
+  running = false
+  expectedExit = true
   command("quit")
-  const running = child
+  const process_ = child
   child = undefined
   ready = false
   pendingStart = false
-  setTimeout(() => running.kill(), 1_000).unref()
+  setTimeout(() => process_.kill(), 1_000).unref()
 }
 
 function scriptPath() {
@@ -80,6 +94,7 @@ function handle(line: string) {
 
   if (message.type === "ready") {
     ready = true
+    disarmStart()
     if (pendingStart) {
       pendingStart = false
       command("start")
@@ -98,12 +113,16 @@ function handle(line: string) {
   }
 
   if (message.type === "state") {
-    publish({ listening: message.listening === true })
+    running = message.listening === true
+    if (running) disarmStart()
+    publish({ listening: running })
     return
   }
 
   if (message.type === "error") {
     const text = message.error || ""
+    running = false
+    disarmStart()
     log.error("speech: recognizer error", { error: text })
     // .NET raises a data-key exception when the machine has no default capture device. That is a
     // missing microphone, not a broken helper, so it gets the sentence a user can act on.
@@ -154,14 +173,21 @@ export function prepareSpeech() {
     log.error("speech: helper failed to start", { message: cause.message })
     child = undefined
     ready = false
+    running = false
+    disarmStart()
     publish({ error: "The local speech engine could not start." })
   })
   spawned.once("exit", (code) => {
     if (child !== spawned) return
+    const asked = expectedExit
     child = undefined
     ready = false
-    log.info("speech: helper exited", { code })
-    if (active && !active.isDestroyed()) publish({ listening: false, error: "The local speech engine stopped." })
+    running = false
+    expectedExit = false
+    disarmStart()
+    log.info("speech: helper exited", { code, asked })
+    // An idle quit is this process's own doing; only an unasked exit is worth a line in the UI.
+    if (!asked && active && !active.isDestroyed()) publish({ listening: false, error: "The local speech engine stopped." })
   })
 }
 
@@ -178,10 +204,23 @@ export function startSpeech(contents: WebContents) {
 
   if (ready) command("start")
   else pendingStart = true
+
+  // A first start pays for PowerShell and the engine, so silence is normal for a moment. Silence
+  // past four seconds means the helper never came up, and the button must stop pretending to listen.
+  disarmStart()
+  startWatchdog = setTimeout(() => {
+    startWatchdog = undefined
+    if (running || ready) return
+    log.error("speech: start timed out", { ready, child: Boolean(child) })
+    publish({ listening: false, error: "The local speech engine did not start. Try again in a moment." })
+  }, 4_000)
+  startWatchdog.unref?.()
 }
 
 export function stopSpeech(contents: WebContents) {
   if (active !== contents) return
+  disarmStart()
+  running = false
   pendingStart = false
   if (ready) command("stop")
   armIdle()

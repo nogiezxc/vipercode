@@ -2,7 +2,6 @@ import { For, Show } from "solid-js"
 import { useNavigate } from "@solidjs/router"
 import { Icon } from "@opencode/ui/icon"
 import { useCommand } from "@/shell/commands/command"
-import { useCurrentRoute } from "@/shell/state/layout"
 import { useSettingsDialog } from "@/settings/command"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -30,7 +29,6 @@ export function VipercodeRail(props: {
   inspector?: { open: boolean; toggle: () => void }
 }) {
   const command = useCommand()
-  const route = useCurrentRoute()
   const platform = usePlatform()
   const openSettings = useSettingsDialog()
   const dialog = useDialog()
@@ -39,23 +37,10 @@ export function VipercodeRail(props: {
 
   const items = (): RailItem[] => [
     {
-      id: "new",
-      label: language.t("shell.rail.new"),
-      icon: "plus",
-      run: () => command.trigger("tab.new"),
-    },
-    {
       id: "search",
       label: language.t("shell.rail.search"),
       icon: "magnifying-glass",
       run: () => command.trigger("sessions.search"),
-    },
-    {
-      id: "home",
-      label: language.t("shell.rail.home"),
-      icon: "grid-plus",
-      run: () => navigate("/"),
-      active: () => route().type === "home",
     },
   ]
 
@@ -70,7 +55,8 @@ export function VipercodeRail(props: {
         aria-label="Vipercode"
         onClick={() => navigate("/")}
       >
-        <OwlMark size={22} />
+        <OwlMark size={20} />
+        <span data-slot="vipercode-rail-wordmark">Vipercode</span>
       </button>
 
       <span data-slot="vipercode-rail-rule" aria-hidden="true" />
@@ -87,9 +73,24 @@ export function VipercodeRail(props: {
             onClick={item.run}
           >
             <Icon name={item.icon} />
+            <span data-slot="vipercode-rail-label">{item.label}</span>
           </button>
         )}
       </For>
+
+      <button
+        type="button"
+        data-slot="vipercode-rail-item"
+        data-tone="accent"
+        title={language.t("shell.rail.new")}
+        aria-label={language.t("shell.rail.new")}
+        onClick={() => command.trigger("tab.new")}
+      >
+        <Icon name="plus" />
+        <span data-slot="vipercode-rail-label">{language.t("shell.rail.new")}</span>
+      </button>
+
+      <div data-slot="vipercode-rail-spacer" />
 
       <button
         type="button"
@@ -102,6 +103,7 @@ export function VipercodeRail(props: {
         onClick={props.onToggleQueue}
       >
         <Icon name="sidebar" />
+        <span data-slot="vipercode-rail-label">{language.t("shell.sidebar.queue")}</span>
       </button>
 
       <Show when={props.inspector}>
@@ -118,28 +120,25 @@ export function VipercodeRail(props: {
             onClick={() => inspector().toggle()}
           >
             <Icon name="sidebar" />
+            <span data-slot="vipercode-rail-label">Inspector</span>
           </button>
         )}
       </Show>
 
-      <div data-slot="vipercode-rail-spacer" />
+      <span data-slot="vipercode-rail-rule" aria-hidden="true" />
 
       <button
         type="button"
         data-slot="vipercode-rail-item"
+        data-slot-egress=""
         title={language.t("shell.egress.title")}
         aria-label={language.t("shell.egress.title")}
         onClick={() => void dialog.show(() => <EgressPanel />)}
       >
+        <span data-slot="vipercode-rail-phase" data-phase={phase()} aria-hidden="true" />
         <Icon name="sliders" />
+        <span data-slot="vipercode-rail-label">{language.t("shell.egress.title")}</span>
       </button>
-
-      <span
-        data-slot="vipercode-rail-phase"
-        data-phase={phase()}
-        title={language.t("shell.rail.egress", { phase: phase() })}
-        aria-hidden="true"
-      />
 
       <button
         type="button"
@@ -149,6 +148,7 @@ export function VipercodeRail(props: {
         onClick={() => openSettings()}
       >
         <Icon name="settings-gear" />
+        <span data-slot="vipercode-rail-label">{language.t("shell.rail.settings")}</span>
       </button>
     </nav>
   )

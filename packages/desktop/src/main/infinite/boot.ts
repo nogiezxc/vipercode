@@ -81,11 +81,17 @@ export const start = Effect.gen(function* () {
   // Re-prove WARP after boot, then take a new exit. The lane comes back on the saved endpoint so the
   // first paint has a route, and the rotation lands a moment later: every launch opens on a fresh
   // address instead of the one the previous session left behind, without delaying the window.
+  //
+  // One rotation, never two. The spinner Olivia sees is the phase machine, so a second one right
+  // after a failed probe read as a double rotate on launch; a probe that already faulted leaves the
+  // address to the recovery path instead of spending a registration here.
   if (engine.settings.resume) {
     void engine
       .activate("warp")
-      .then(() => new Promise((resolve) => setTimeout(resolve, 900)))
-      .then(() => engine.rotate("warp"))
+      .then((state) => {
+        if (state.phase === "error") return undefined
+        return new Promise((resolve) => setTimeout(resolve, 900)).then(() => engine.rotate("warp"))
+      })
       .catch(() => undefined)
   }
 

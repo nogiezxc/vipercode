@@ -16,8 +16,11 @@ try {
     JSON.stringify({ private: true, type: "module", dependencies: { "@opencode/codemode": `file:${tarball}` } }),
   )
   await $`npm install --ignore-scripts --no-audit --no-fund`.cwd(consumer)
-  await $`node --input-type=module -e ${'await import("@opencode/codemode")'}`.cwd(consumer)
-  await $`bun --conditions=workerd -e ${'await import("@opencode/codemode")'}`.cwd(consumer)
+  // A file instead of -e: on Windows bun routes the call through cmd.exe, which refuses the
+  // quotes and parentheses an inline import needs.
+  await Bun.write(path.join(consumer, "import.mjs"), 'await import("@opencode/codemode")\n')
+  await $`node ./import.mjs`.cwd(consumer)
+  await $`bun --conditions=workerd ./import.mjs`.cwd(consumer)
 } finally {
   await rm(consumer, { recursive: true, force: true })
 }
