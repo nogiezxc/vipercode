@@ -10,20 +10,20 @@
   "notes": "## 2.2.22\n\n- Rotation settles for five seconds, then moves. A registration that lands inside the window the bucket still bills the old exit for hands back a /64 the account already spent, so the settle is measured from the end of the last rotation and the next one starts the moment it elapses. The panel updates about eight seconds after a hop instead of three, and the exit really changes.\n- A prompt sent mid-rotation no longer lands as ECONNREFUSED. The sidecar's socket is rebuilt on the new exit while the renderer keeps painting, so a write fired in that gap now waits for the phase to clear and a refused write retries with backoff. Reads are untouched, so the timeline and streams never stall.\n- Animation is off by default and actually responds to the setting. The old build forced `data-motion=\"full\"` on the root regardless of the preference, which is why every streamed token also replayed a timeline entrance. The default is now the settled form, the switch writes the attribute, and the glass material drops its backdrop blur entirely under reduced motion.\n- The shell is rebuilt on a spatial scale. The rail becomes one floating command strip across the top with the mark, search, and a single accent-filled New session; the queue and the inspector are true cards that float clear of the window edge with their own rounding, and the content sheet sits between them. Rounded controls everywhere (buttons, icon buttons, the switch) and cooler layered neutrals replace the flat greys.\n- The queue stops repeating the shell. Its header is a plain label instead of a second mark, its search and its New session button are gone because the strip already carries both, and the scope tabs sit above the list with the queue's state in the strip's toggle.\n- Text renders in Google Sans where the machine has it and Figtree where it does not. The stack started at Inter, so the family the setting named was never requested at all; Figtree ships with the app and covers the same geometric skeleton.\n- Dictation can no longer hang on a helper that never started. The button reports a start that timed out, an idle quit is no longer surfaced as a crash, and the listening state comes from the helper rather than from the press.\n- A fresh pack keeps the unpacked app under `dist/desktop/app`. Only the staged installers and feed files are cleared, and the packed app is swapped in only once the new one is ready, so the copy used for testing survives a rebuild.",
   "installer": {
     "name": "Vipercode-Setup-2.2.22.exe",
-    "size": 286283014,
-    "sha256": "dad639ae086ab9537235423f90b2b40e40be0e7f98c4ed9c256e70cc182cb068",
-    "sha512": "GRvmPAFEgeggaJxUoFpyU0S1xGfKvJ4AyyHtBFM4PNC56emCDu2AVl7y7Eh2zx4bGqcMbYaWDlkgLD2sffh8rw==",
+    "size": 286337729,
+    "sha256": "d97ffe189fcb251356ddad47da1e6d76dbfd1084964cb477d4f67a76d80bc7bb",
+    "sha512": "qgXBgYP3G0wJ29hk3JOVRAkQXAGdyEqMxAwk5MN/4TOOeTyWgZdMBysHy/ALWdsy387rU402tqAFJiHDP8lxgg==",
     "url": "https://github.com/nogiezxc/ViperCode/releases/download/v2.2.22/Vipercode-Setup-2.2.22.exe"
   },
   "blockmap": {
     "name": "Vipercode-Setup-2.2.22.exe.blockmap",
-    "size": 300271,
-    "sha256": "c9a1b5beb85cd240d387fc629242f8d3889b48a041a37bfb5e9317a7dd91732a",
+    "size": 302072,
+    "sha256": "6efc318e4c436676aed094eae2c925852a9f49cede3559e94303298386e9c7d5",
     "url": "https://github.com/nogiezxc/ViperCode/releases/download/v2.2.22/Vipercode-Setup-2.2.22.exe.blockmap"
   },
   "feed": {
     "file": "latest.yml",
-    "sha512": "GRvmPAFEgeggaJxUoFpyU0S1xGfKvJ4AyyHtBFM4PNC56emCDu2AVl7y7Eh2zx4bGqcMbYaWDlkgLD2sffh8rw==",
+    "sha512": "qgXBgYP3G0wJ29hk3JOVRAkQXAGdyEqMxAwk5MN/4TOOeTyWgZdMBysHy/ALWdsy387rU402tqAFJiHDP8lxgg==",
     "url": "https://github.com/nogiezxc/ViperCode/releases/download/v2.2.22/latest.yml"
   },
   "verify": {
