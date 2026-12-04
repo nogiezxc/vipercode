@@ -47,8 +47,21 @@ const CONNECT_TIMEOUT_MS = 25_000
  * reconnect: measured at 0.4s here, against 2.7s for the full bounce. The shorter budget
  * only has to cover a reconnect that is already in progress.
  */
-const QUICK_CONNECT_TIMEOUT_MS = 4_000
-const BOUNCE_CONNECT_TIMEOUT_MS = 6_000
+const QUICK_CONNECT_TIMEOUT_MS = 2_500
+const BOUNCE_CONNECT_TIMEOUT_MS = 3_000
+
+/**
+ * Which transport the daemon is actually tunnelling over. The rung is chosen from this,
+ * not from an attempt index: a WireGuard lane moves its exit by rotating keys, a MASQUE
+ * lane only moves it by registering again, and a daemon that will not say which is which
+ * is treated as MASQUE because a register always works and a bounce never clears a limit.
+ */
+export type LaneProtocol = "wireguard" | "masque" | "unknown"
+
+/** A failure the caller can branch on without reading prose. */
+export type WarpFailure =
+  | { readonly kind: "registration-missing" }
+  | { readonly kind: "text"; readonly message: string }
 
 /** Cloudflare sometimes answers registration new with this transient daemon/API fault. */
 export function isWarpApiFailure(text: string) {
@@ -113,9 +126,24 @@ export class Warp {
   #rotations = 0
   #daemon: ChildProcess | null = null
   #daemonDeadline = 0
+  #protocol: LaneProtocol = "unknown"
+  #tos = true
+  #note = ""
 
   get port() {
     return this.#port
+  }
+
+  /** The transport resolved at prepare time. Cached for the process; never sniffed per hop. */
+  get protocol(): LaneProtocol {
+    return this.#protocol
+  }
+
+  /** The last thing worth saying on the watch line, cleared by whoever reads it. */
+  takeNote() {
+    const note = this.#note
+    this.#note = ""
+    return note
   }
 
   /** The local HTTP proxy WARP exposes in proxy mode. */
@@ -123,6 +151,12 @@ export class Warp {
     return `http://127.0.0.1:${this.#port}`
   }
 
+  /**
+   * Resolve the client, and never cache a miss. A failed bootstrap used to pin the
+   * binary to null for the life of the process, so installing the client afterwards
+   * still left the lane answering "warp-cli not installed" until a restart. Only a real
+   * binary is cached; a miss waits for the installer to land, at 200ms, for two minutes.
+   */
   async find(): Promise<string | null> {
     if (this.#resolved) return this.#binary
 
@@ -134,19 +168,30 @@ export class Warp {
     }
 
     // The client is missing, not broken: install it once, then look again. Concurrent
-    // callers share one bootstrap, and a refused install is remembered by the flag it sets.
+    // callers share one bootstrap.
     await this.#bootstrap()
-    const again = await this.#scan()
-    this.#resolved = true
-    this.#binary = again
-    return again
+
+    const deadline = Date.now() + 120_000
+    for (;;) {
+      const again = await this.#scan()
+      if (again) {
+        this.#resolved = true
+        this.#binary = again
+        return again
+      }
+      if (Date.now() >= deadline) return null
+      await sleep(200)
+    }
   }
 
   async #scan(): Promise<string | null> {
     // Every candidate answers locally, so the probe is one parallel fan, not a serial
     // walk: one missing path no longer gates the others behind its full timeout.
+    // A path that is not on disk cannot answer, so the 200ms install poll costs one
+    // existsSync per candidate instead of one process spawn.
+    const present = CANDIDATES.filter((candidate) => existsSync(candidate))
     const results = await Promise.all(
-      CANDIDATES.map(async (candidate) => {
+      present.map(async (candidate) => {
         try {
           const result = await run(candidate, ["--version"], { timeoutMs: CONTROL_TIMEOUT_MS })
           return result.code === 0 ? candidate : null
@@ -259,7 +304,12 @@ export class Warp {
     // The first call after a cold boot pays one status round-trip; the next minute of calls
     // returns on the deadline check without touching the service again.
     if (!this.#daemon && Date.now() >= this.#daemonDeadline) await this.#ensureDaemon().catch(() => undefined)
-    const result = await run(binary, ["--accept-tos", ...args], { timeoutMs })
+    // `--accept-tos` is only meaningful until the daemon has recorded the consent, and
+    // it is one more token to parse on every verb. It is dropped after the first verb
+    // that succeeds.
+    const argv = this.#tos ? ["--accept-tos", ...args] : args
+    const result = await run(binary, argv, { timeoutMs })
+    if (result.code === 0) this.#tos = false
     // A dead service is retried on the next verb instead of waiting out the minute.
     if (/unable to connect|1056|1060|not running/i.test(result.stdout + result.stderr)) this.#daemonDeadline = 0
     return result
@@ -281,18 +331,63 @@ export class Warp {
   }
 
   /**
-   * Put the daemon in proxy mode on `port`. Safe to call on every activation: the
-   * commands are idempotent and each one is time-bounded on its own. `full` repeats the
-   * transport choice; a rotation skips it — re-registration never changes the transport,
-   * and that extra daemon round-trip is dead time on the hot path.
+   * Decide the transport once, then never ask again in this process.
+   *
+   * WireGuard is the fast rung: `tunnel rotate-keys` renegotiates the peer session on the
+   * existing registration, so Cloudflare hands back a new exit with no API call at all.
+   * MASQUE has no such verb, so its lane registers. The choice is made from the daemon's
+   * own readback, not from a guess about the platform.
+   */
+  async ensureProtocol(): Promise<string> {
+    const forced = process.env.VIPERCODE_WARP_PROTOCOL?.trim().toLowerCase()
+
+    if (forced === "wireguard" || forced === "masque") {
+      this.#protocol = forced
+      return ""
+    }
+
+    if (this.#protocol !== "unknown") return ""
+    if (!(await this.find())) return "warp-cli not installed"
+
+    let first = ""
+    const wireguard = await this.#control(["tunnel", "protocol", "set", "WireGuard"])
+    if (wireguard.code !== 0) first = this.#controlFailure("tunnel protocol set WireGuard", wireguard)
+    if ((await this.#readProtocol()) === "wireguard") {
+      this.#protocol = "wireguard"
+      return ""
+    }
+
+    const masque = await this.#control(["tunnel", "protocol", "set", "MASQUE"])
+    if (masque.code !== 0 && !first) first = this.#controlFailure("tunnel protocol set MASQUE", masque)
+    if ((await this.#readProtocol()) === "masque") {
+      this.#protocol = "masque"
+      return ""
+    }
+
+    this.#protocol = "unknown"
+    return first || "WARP did not report a protocol"
+  }
+
+  async #readProtocol(): Promise<LaneProtocol> {
+    const read = await this.#cli(["tunnel", "protocol"], CONTROL_TIMEOUT_MS)
+    const text = `${read.stdout} ${read.stderr}`.toLowerCase()
+    if (/wireguard/.test(text)) return "wireguard"
+    if (/masque/.test(text)) return "masque"
+    return "unknown"
+  }
+
+  /**
+   * Put the daemon in proxy mode on `port`. Safe to call on every activation: the commands
+   * are idempotent and each one is time-bounded on its own. `full` settles the transport
+   * first; a rotation skips that, since the protocol is cached for the process.
    */
   async prepare(port: number, full = true): Promise<string> {
     this.#port = port
 
-    if (full) {
-      // MASQUE is the modern transport; the older WireGuard path needs a kernel driver.
-      await this.#cli(["tunnel", "protocol", "set", "MASQUE"], CONTROL_TIMEOUT_MS)
-    }
+    // The transport is settled once per process. A WireGuard lane moves its exit by
+    // rotating keys; a MASQUE lane by registering. Re-reading the protocol on every
+    // activation was a daemon round-trip that never changed its answer.
+    if (full) await this.ensureProtocol()
 
     // Mode then port, not both at once. The daemon serializes its own verbs, and a rotation
     // that arrives while it is renegotiating the tunnel made the second call miss the control
@@ -323,23 +418,36 @@ export class Warp {
    * waiting out the connect budget for it is the thirty-second stall the panel used to show.
    * The caller gets the reason in one local round-trip and repairs instead.
    */
-  async bounce(deep = true): Promise<{ ok: boolean; error: string }> {
+  async bounce(deep = true): Promise<{ ok: boolean; error: string; failure?: WarpFailure }> {
     if (!(await this.find())) return { ok: false, error: "warp-cli not installed" }
     const before = await this.status()
-    if (!before.connected && /registration/i.test(before.detail)) return { ok: false, error: "registration missing" }
+    if (!before.connected && /registration/i.test(before.detail)) {
+      return { ok: false, error: "registration missing", failure: { kind: "registration-missing" } }
+    }
 
-    // OpenHop's cheap hop: rotate the tunnel keys and clear any pinned endpoint before the
-    // reconnect. The registration is kept, so no WARP API call is spent, but Cloudflare has
-    // to negotiate a new peer session and hands the client a fresh IPv6 exit. Both verbs are
-    // best-effort; an older client that lacks one still gets the disconnect/connect bounce.
-    // A plain reconnect is the cheap rung: measured at 0.4s, and Cloudflare usually hands
-    // the new peer session a different /48. Rotating keys and clearing a pinned endpoint
-    // costs another second and only earns its place when the same network came back, so
-    // the engine escalates into it instead of paying for it on every hop.
+    // The WireGuard rung: rotate the peer keys and clear any pinned endpoint, then
+    // reconnect. The registration is untouched, so no WARP API call is made; Cloudflare
+    // negotiates a new peer session and hands back a fresh IPv6 exit.
     if (deep) {
-      await this.#cli(["tunnel", "rotate-keys"], CONTROL_TIMEOUT_MS)
+      const keys = await this.#cli(["tunnel", "rotate-keys"], CONTROL_TIMEOUT_MS)
+
+      if (keys.code !== 0) {
+        // A daemon that refuses the key rotation still holds a working registration.
+        // One register is a cheaper answer than a dead hop, and the lane stays WireGuard
+        // so the next line rotates keys again.
+        this.#note = "wg rotate-keys refused, fell back to register"
+        const failure = await this.#register()
+        if (failure) return { ok: false, error: failure, failure: { kind: "text", message: failure } }
+        this.#rotations += 1
+        void this.prepare(this.#port, false).then((error) => {
+          if (error) this.#note = error
+        })
+        return { ok: true, error: "" }
+      }
+
       await this.#cli(["tunnel", "endpoint", "reset"], CONTROL_TIMEOUT_MS)
     }
+
     await this.#cli(["disconnect"], CONTROL_TIMEOUT_MS)
     const connected = await this.#cli(["connect"], CONNECT_TIMEOUT_MS)
     if (connected.code !== 0) return { ok: false, error: firstLine(connected.stderr) || `connect exited ${connected.code}` }
@@ -347,17 +455,23 @@ export class Warp {
     if (!(await this.#waitConnected(budget))) {
       return { ok: false, error: "WARP did not report connected after a bounce" }
     }
+
     this.#rotations += 1
-    // Mode and proxy port are daemon settings that a reconnect does not change, so the
-    // cheap rung skips the two round-trips that re-assert them.
-    if (!deep) return { ok: true, error: "" }
-    const prepared = await this.prepare(this.#port, false)
-    return prepared ? { ok: false, error: prepared } : { ok: true, error: "" }
+    // A connected tunnel is a successful hop. The proxy is already armed from the last
+    // prepare, so re-asserting it runs behind the caller's probe: an error here is a note
+    // on the watch line, not a reason to throw the hop away and register again.
+    void this.prepare(this.#port, false).then((error) => {
+      if (error) this.#note = error
+    })
+    return { ok: true, error: "" }
   }
 
   async #waitConnected(timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs
-    let delay = 100
+    // A reconnect lands in a couple of hundred milliseconds; the first poll is 50ms so
+    // the edge is found on the poll it happens, and the backoff caps at 250ms so a slow
+    // handshake never costs more than a quarter second of blindness.
+    let delay = 50
 
     while (Date.now() < deadline) {
       const status = await this.status()
@@ -365,7 +479,7 @@ export class Warp {
       await sleep(delay)
       // A MASQUE handshake settles in a couple of seconds; polling every 100ms early and
       // capping at 400ms finds that edge roughly twice as fast as the old 1s ceiling.
-      delay = Math.min(400, Math.round(delay * 1.4))
+      delay = Math.min(250, Math.round(delay * 1.35))
     }
     return false
   }
@@ -433,7 +547,10 @@ export class Warp {
       retry <= 3 && registered.code !== 0 && isWarpApiFailure(registered.stdout + "\n" + registered.stderr);
       retry += 1
     ) {
-      await sleep(1_500)
+      await sleep(500)
+      // A retry after a timeout must not orphan the device the previous attempt may have
+      // created: delete first, every time, not only before the first pass.
+      await this.#cli(["registration", "delete"], CONTROL_TIMEOUT_MS)
       registered = await this.#cli(["registration", "new"], REGISTER_TIMEOUT_MS)
     }
     return registered
@@ -449,6 +566,9 @@ export class Warp {
    */
   async repair(): Promise<string> {
     if (!(await this.find())) return "warp-cli not installed"
+    // A repair re-negotiates the tunnel, so it is the one place the transport is read
+    // again after a daemon restart put it back to its default.
+    await this.ensureProtocol()
     await this.#cli(["disconnect"], CONTROL_TIMEOUT_MS)
     await this.#cli(["registration", "delete"], CONTROL_TIMEOUT_MS)
     const registered = await this.#registerNew()

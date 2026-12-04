@@ -134,23 +134,16 @@ export function applyAutoJb(target: AutoJbTarget | null, enabled: boolean) {
   }
 }
 
-/** How many patch shapes the ladder cycles through. */
-export const PATCH_COUNT = 3
-
 /**
- * The patch a given attempt runs. Attempt 1 is the plain shape; 2 moves the client
- * behind it; 3 spends two registrations so the probe cannot sample a released address.
+ * The client shape an attempt wears: 0 is the plain shape, 1 varies the user agent.
+ *
+ * There is no ladder any more. Attempt 3 used to spend two registrations so the probe
+ * could not sample an address the first one had just released, but the witness already
+ * refuses an exit that did not move, so the second registration only cost four seconds
+ * per attempt. Two shapes are all that is left, and they exist for UA variation alone.
  */
-export function patchStrategy(attempt: number): number {
-  const index = Math.max(0, Math.floor(attempt) - 1)
-  return index % PATCH_COUNT
-}
-
-/** Registrations one patch spends before the exit is probed. */
-export function patchPasses(strategy: number): number {
-  // One registration per attempt keeps the recovery loop short. The identity and the
-  // provider verdict move with each attempt, so a second release buys nothing here.
-  return 1
+export function patchStrategy(attempt: number): 0 | 1 {
+  return Math.max(0, Math.floor(attempt) - 1) % 2 === 0 ? 0 : 1
 }
 
 /** What the hunt publishes once its budget is spent. */

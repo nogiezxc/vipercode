@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { ProviderVerdict } from "../../shared/infinite"
-import { freshExit, gateVerdict, patchPasses, patchStrategy, resolveHunt } from "./policy"
+import { freshExit, gateVerdict, patchStrategy, resolveHunt } from "./policy"
 
 function verdict(
   status: ProviderVerdict["status"],
@@ -108,13 +108,9 @@ describe("freshExit", () => {
   })
 })
 
-describe("patch ladder", () => {
-  test("attempts cycle three shapes and repeat", () => {
-    expect([1, 2, 3, 4, 5, 6].map(patchStrategy)).toEqual([0, 1, 2, 0, 1, 2])
-  })
-
-  test("every shape spends exactly one registration", () => {
-    expect([0, 1, 2].map(patchPasses)).toEqual([1, 1, 1])
+describe("client shape", () => {
+  test("attempts alternate two shapes and repeat", () => {
+    expect([1, 2, 3, 4, 5, 6].map(patchStrategy)).toEqual([0, 1, 0, 1, 0, 1])
   })
 
   test("a zero or negative attempt still names a real shape", () => {

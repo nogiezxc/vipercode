@@ -36,7 +36,6 @@ import {
   freshExit,
   gateVerdict,
   ipv6Subnet,
-  patchPasses,
   patchStrategy,
   resolveHunt,
   type AutoJbTarget,
@@ -310,6 +309,8 @@ export class InfiniteEngine extends EventEmitter {
       this.#lane = "warp"
       // A first run starts armed. The sidebar is the only thing that disarms recovery.
       this.#armed = raw.armed !== false
+      // warpProtocol is written for the panel and deliberately not read back: the daemon
+      // decides the transport, and a stale value would pick the wrong rung for a hop.
       this.#rotations = typeof raw.rotations === "number" ? raw.rotations : 0
       this.#recoveries = typeof raw.recoveries === "number" ? raw.recoveries : 0
       this.#failures = typeof raw.failures === "number" ? raw.failures : 0
@@ -398,6 +399,10 @@ export class InfiniteEngine extends EventEmitter {
         burned: [...this.#burned],
         burnedSubnets: [...this.#burnedSubnets],
         burnedPolicy: BURN_POLICY,
+        // The transport is recorded for the panel, not trusted on the way back in: a
+        // daemon restart or an upgrade can change what it answers, so load() leaves the
+        // lane at "unknown" and the next prepare() asks the daemon again.
+        warpProtocol: this.warp.protocol,
         history: this.#history,
         lastRecovery: this.#lastRecovery,
         holdUntil: this.#holdUntil,
@@ -976,24 +981,17 @@ export class InfiniteEngine extends EventEmitter {
    */
   async #huntOnce(from: Trace | null, attempt: number): Promise<Attempt> {
     const strategy = patchStrategy(attempt)
-    // Two rungs, and the bounce is the first one. Measured on this bench across three
-    // consecutive hops: the full bounce (key rotation + endpoint reset) came back on a new
-    // /64 every time in 2.7-3.2s, while the plain reconnect that used to go first kept the
-    // /64 it started on — it moved the /48 at best, and the /48 is not what the provider
-    // buckets the allowance by. Spending 0.4s to learn nothing cost the whole hunt its
-    // first attempt and pushed every rotation past ten seconds.
+    // The rung belongs to the transport, not to the attempt count. On a WireGuard lane the
+    // exit moves by rotating the peer keys: no Cloudflare API call, a new /64 in under a
+    // second, and a limit line answered without spending a registration. A MASQUE lane has
+    // no such verb, so it registers, and so does a daemon that would not name its protocol.
     //
-    // One bounce, then re-register. The bounce is cheap but its /64 comes from a small pool
-    // that this session has already spent: measured on the bench, hops two and three each
-    // needed two bounces (6.7s) and one hop burned three plus the repair path (15.6s). A
-    // registration always returns a new /48 and /64 in 4.7-6.3s, so capping the bounce rung
-    // at one bounds a hunt at about 9s inside the 15s budget instead of stalling on a third
-    // bounce that has no fresh network left to hand back.
-    const rotated = await this.warp.rotate(
-      patchPasses(strategy),
-      attempt <= 1 ? "bounce" : "register",
-      true,
-    )
+    // VIPERCODE_WARP_BOUNCE=0 pins the register rung on a WireGuard lane, for measurement
+    // and for the case where a key rotation comes back refused on this client.
+    const bounce = this.warp.protocol === "wireguard" && process.env.VIPERCODE_WARP_BOUNCE !== "0"
+    const rotated = await this.warp.rotate(1, bounce ? "bounce" : "register", true)
+    const note = this.warp.takeNote()
+    if (note) this.#noteWatch(note)
     if (!rotated.ok) return { kind: "failed", error: rotated.error, limited: false }
     const endpoint = this.warp.endpoint
     const published = this.#laneProxy.endpoint || endpoint
@@ -1212,12 +1210,15 @@ export class InfiniteEngine extends EventEmitter {
     }
 
     this.#cycles += 1
-    const strategy = patchStrategy(this.#cycles)
-    cycleIdentity({ varyUa: strategy === 1, deepseek: true })
 
+    // The exit moves first. Cycling the identity before a rotation spent every attempt on
+    // a request the provider was going to refuse anyway, and the first attempt loses the
+    // prompt cache for nothing; identity moves only once the rotate itself has failed.
     // rotate() restarts the sidecar and publishes the recovery itself.
     const rotated = await this.rotate(this.#recoveryTarget(), true)
-    if (!rotated.ok) this.#parkReprobe()
+    if (rotated.ok) return
+    cycleIdentity({ varyUa: this.#cycles % 2 === 0, deepseek: true })
+    this.#parkReprobe()
   }
 
   /**
