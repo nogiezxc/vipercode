@@ -35,6 +35,10 @@ export function windowAppearance(path: Path.Path, paths: DesktopPaths.Resolved) 
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // The shell has no editable field that wants a dictionary, and an idle window should
+      // be allowed to throttle: both show up as resident memory on a laptop.
+      spellcheck: false,
+      backgroundThrottling: true,
     },
   }
 }

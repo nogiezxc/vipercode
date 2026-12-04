@@ -149,6 +149,9 @@ jobs:
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
             gh release create $tag --target "${{ github.sha }}" --title "Vipercode $version" --notes-file "updates/notes/$version.md"
+          } else {
+            # A rebuild of the same version replaces the assets, so the body follows the notes.
+            gh release edit $tag --title "Vipercode $version" --notes-file "updates/notes/$version.md"
           }
           gh release upload $tag "${{ steps.artifact.outputs.setup }}" "${{ steps.artifact.outputs.setup }}.blockmap" "dist/desktop/latest.yml" "dist/desktop/SHA256SUMS.txt" --clobber
       - name: Record the installer manifest

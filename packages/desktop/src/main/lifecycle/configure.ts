@@ -27,6 +27,17 @@ export function configureApplication() {
   const features = app.commandLine.getSwitchValue("enable-features")
   app.commandLine.appendSwitch("enable-features", features ? `${jsCallStackFeature},${features}` : jsCallStackFeature)
 
+  // Memory: one window on one conversation does not need a spare renderer held warm, a
+  // back-forward cache, or an unbounded V8 old space. The spare renderer alone was a full
+  // Chromium process parked for nothing, and the heap cap is what keeps a long transcript
+  // from settling at half a gigabyte.
+  app.commandLine.appendSwitch("js-flags", "--max-old-space-size=384 --max-semi-space-size=16")
+  app.commandLine.appendSwitch("process-per-site")
+  app.commandLine.appendSwitch(
+    "disable-features",
+    "SpareRendererForSitePerProcess,BackForwardCache,CalculateNativeWinOcclusion",
+  )
+
   // Chromium animates each mouse-wheel notch on Linux; native Linux apps scroll by the full delta immediately.
   if (process.platform === "linux") app.commandLine.appendSwitch("disable-smooth-scrolling")
 

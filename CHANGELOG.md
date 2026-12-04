@@ -8,12 +8,14 @@ Release notes for OpenCode V2, newest first.
 
 - **Rotation is fast again.** The 2.2.22 settle is retired: 400 ms cooldown, 400 ms floor, and the hop publishes the moment the tunnel is up instead of eight seconds later.
 - **Auto-continue fires on the hop.** The resume watches the engine's rotation history at 120 ms instead of sleeping through a five-second grace.
-- **The shell is the Antigravity app, not its IDE.** The mark and the single filled pill move to the top of the left column, scope tabs become a segmented control, rows and cards take the 10/14 px rhythm, and the side panel holds the overview. Hairlines replace shadows, and the theme swaps to the measured palette while keeping the `vipercode` id so saved selections still resolve.
+- **The shell is the Antigravity app, not its IDE.** One start point in the left column (`New conversation`, `Conversation history`, the `Conversations` ledger with its plus, the rows, `Settings` at the foot), and a top bar that holds only the queue toggle, the mark, the WARP readout, `Rotate`, the inspector toggle and settings. No second New button, no label that can collide with its neighbour, and the right corner stays clear for the window controls. Inspector headings are sentence case; cards are one hairline with 10px corners and no shadow, and the theme swaps to the measured palette while keeping the `vipercode` id so saved selections still resolve.
+- **Repeated limits stop spending the pool.** A limit line that outlives three fresh exits is read as an allowance on the account: the engine answers each line with a hop no more, and probes once a minute until the allowance resets. The fast cadence stays for the case rotation clears.
+- **Memory is bounded.** The spare renderer and the back-forward cache are off, the renderer heap is capped at 384 MB, the engine runs with Bun's `--smol` budget, and a fresh window no longer parks a second Chromium process for nothing.
 - **Everything 2.2.18 shipped in the skill catalog is present.** `opencode`, `report`, `code-mode-agents`, and the 416-entry embedded catalog, ranked from the prompt in the `@` picker.
 
 ### Builds
 
-- The fork builds itself. `fork-build` typechecks `packages/app` and `packages/desktop` on every push, packs the Windows NSIS installer on a clean runner, publishes it to the `build-<version>` release, and writes the installer hashes into `updates/update.json`.
+- The fork builds itself. `fork-build` typechecks `packages/app` and `packages/desktop` on every push, packs the Windows NSIS installer on a clean runner, publishes it to the `v<version>` release, and writes the installer hashes into `updates/update.json`. A rebuild of the same version replaces the four assets and the release body.
 
 ## v2.2.17 — 2026-11-30
 

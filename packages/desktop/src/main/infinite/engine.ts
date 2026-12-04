@@ -114,6 +114,14 @@ const CYCLES_PER_EVENT = RECOVERY_ATTEMPT_MAX
 const REPROBE_INTERVAL_MS = 60_000
 /** Re-probes stop after this many; the daily reset arrives well inside the window. */
 const REPROBE_MAX = 480
+/**
+ * Limit lines that survive this many fresh exits are an allowance on the account, not on
+ * the address. The scope on a verdict is a claim about the provider; three rotations that
+ * each came back limited inside ten minutes is the evidence that contradicts it, and a
+ * fourth registration only spends the pool while the run stays parked.
+ */
+const LIMIT_STREAK_MAX = 3
+const LIMIT_STREAK_WINDOW_MS = 10 * 60_000
 
 /** The free-lane probe judges the exit; a wait is read in hours and minutes. */
 export function isDeepSeekProvider(endpoint: string, model: string) {
@@ -258,6 +266,9 @@ export class InfiniteEngine extends EventEmitter {
   #recentHits = new Map<string, number>()
   /** Identity cycles spent on the current limit event; the next event resets it. */
   #cycles = 0
+  /** Fresh exits a limit line has already outlived, and when the last one arrived. */
+  #limitStreak = 0
+  #limitStreakAt = 0
   #cycleWindow = 0
   #cycling: Promise<void> | null = null
   #reprobe: ReturnType<typeof setInterval> | null = null
@@ -1148,6 +1159,20 @@ export class InfiniteEngine extends EventEmitter {
     this.#recentHits.set(key, now)
 
     if (!this.#armed || !this.#settings.autoRecover) return
+
+    // A rotation that is answered by the same limit line did not change what the provider
+    // is counting. Count those answers instead of spending the pool on them.
+    if (now - this.#limitStreakAt > LIMIT_STREAK_WINDOW_MS) this.#limitStreak = 0
+    this.#limitStreak += 1
+    this.#limitStreakAt = now
+
+    if (this.#limitStreak > LIMIT_STREAK_MAX) {
+      this.#noteWatch("limit follows the account · probing once a minute")
+      this.#lastError = "provider still limited after " + (this.#limitStreak - 1) + " fresh exits"
+      this.#parkReprobe()
+      this.#emit()
+      return
+    }
 
     if (!this.#lastRecovery || now - this.#lastRecovery.at > 120_000) this.#cycles = 0
     this.#recoveries += 1
