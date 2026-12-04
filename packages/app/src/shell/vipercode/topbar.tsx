@@ -1,5 +1,4 @@
 import { For, Show, createMemo } from "solid-js"
-import { useNavigate } from "@solidjs/router"
 import { Icon } from "@opencode/ui/icon"
 import { useCommand } from "@/shell/commands/command"
 import { useSettingsDialog } from "@/settings/command"
@@ -7,7 +6,6 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useLanguage } from "@/runtime/i18n/language"
 import { EgressPanel } from "@/shell/egress/panel"
-import { OwlMark } from "./owl"
 
 /**
  * The one bar across the top of the window.
@@ -26,7 +24,6 @@ export function VipercodeTopbar(props: {
   const platform = usePlatform()
   const openSettings = useSettingsDialog()
   const dialog = useDialog()
-  const navigate = useNavigate()
   const language = useLanguage()
 
   const phase = createMemo(() => platform.egress?.state()?.phase ?? "idle")
@@ -69,17 +66,6 @@ export function VipercodeTopbar(props: {
 
   return (
     <header data-slot="vipercode-topbar">
-      <button
-        type="button"
-        data-slot="vipercode-topbar-brand"
-        title="Vipercode"
-        aria-label="Vipercode"
-        onClick={() => navigate("/")}
-      >
-        <OwlMark size={16} tone="mono" />
-        <span data-slot="vipercode-topbar-wordmark">VIPERCODE</span>
-      </button>
-
       <button
         type="button"
         data-slot="vipercode-topbar-search"

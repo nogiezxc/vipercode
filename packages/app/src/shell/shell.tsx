@@ -16,6 +16,7 @@ import { VipercodeSidebar } from "@/shell/vipercode/sidebar"
 import { VipercodeTopbar } from "@/shell/vipercode/topbar"
 import { VipercodeInspector } from "@/shell/vipercode/inspector"
 import "./vipercode/vipercode.css"
+import "./vipercode/antigravity.css"
 
 export const sidebarToggleCommand = { id: "sidebar.toggle", keybind: "mod+shift+b" }
 

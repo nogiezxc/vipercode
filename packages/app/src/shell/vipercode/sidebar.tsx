@@ -1,7 +1,10 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
+import { useNavigate } from "@solidjs/router"
 import { createMediaQuery } from "@solid-primitives/media"
 import type { SessionInfo } from "@opencode/client/promise"
 import { Icon } from "@opencode/ui/icon"
+import { useCommand } from "@/shell/commands/command"
+import { OwlMark } from "./owl"
 import { useCurrentRoute } from "@/shell/state/layout"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
@@ -36,6 +39,8 @@ export function VipercodeSidebar() {
   const route = useCurrentRoute()
   const language = useLanguage()
   const global = useGlobal()
+  const navigate = useNavigate()
+  const command = useCommand()
 
   const [scope, setScope] = createSignal<Scope>("all")
   const narrow = createMediaQuery("(max-width: 860px)")
@@ -118,6 +123,28 @@ export function VipercodeSidebar() {
 
   return (
     <aside data-slot="vipercode-sidebar">
+      <div data-slot="vipercode-sidebar-head">
+        <button
+          type="button"
+          data-slot="vipercode-brand"
+          title="Vipercode"
+          aria-label="Vipercode"
+          onClick={() => navigate("/")}
+        >
+          <OwlMark size={18} tone="mono" />
+          <span data-slot="vipercode-brand-word">Vipercode</span>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        data-slot="vipercode-new"
+        title={language.t("shell.rail.new")}
+        onClick={() => command.trigger("tab.new")}
+      >
+        <Icon name="plus" />
+        <span>{language.t("shell.rail.new")}</span>
+      </button>
 
       <div data-slot="vipercode-scope" role="tablist" aria-label={language.t("shell.sidebar.filter")}>
         <For each={SCOPES}>

@@ -8,6 +8,7 @@ Release notes for OpenCode V2, newest first.
 
 - **Rotation is fast again.** The 2.2.22 settle is retired: 400 ms cooldown, 400 ms floor, and the hop publishes the moment the tunnel is up instead of eight seconds later.
 - **Auto-continue fires on the hop.** The resume watches the engine's rotation history at 120 ms instead of sleeping through a five-second grace.
+- **The shell is the Antigravity app, not its IDE.** The mark and the single filled pill move to the top of the left column, scope tabs become a segmented control, rows and cards take the 10/14 px rhythm, and the side panel holds the overview. Hairlines replace shadows, and the theme swaps to the measured palette while keeping the `vipercode` id so saved selections still resolve.
 - **Everything 2.2.18 shipped in the skill catalog is present.** `opencode`, `report`, `code-mode-agents`, and the 416-entry embedded catalog, ranked from the prompt in the `@` picker.
 
 ### Builds
