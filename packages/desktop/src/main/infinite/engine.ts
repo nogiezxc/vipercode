@@ -73,21 +73,21 @@ const SESSION_EXIT_LIMIT = 6
  * enough that a limit line is answered in the same breath. A rotate that arrives during one
  * already running joins it, so this wait is paid once per rotation, not per caller.
  *
- * Five seconds is the settle the provider buckets need: the previous exit keeps being billed
- * for a few seconds after the tunnel moves, and a registration that lands inside that window
- * hands back a /64 the account already spent. Measured from the end of the last rotation.
+ * Four hundred milliseconds is the 2.2.18 cadence: enough for the tunnel to go down and the
+ * next registration to be read as a new client, without the five-second settle 2.2.22 paid on
+ * every hop. A refused address is burned and retried, so a bucket that still bills the old
+ * exit costs one extra registration instead of a visible stall on every rotation.
  */
-const ROTATE_COOLDOWN_MS = 5_000
+const ROTATE_COOLDOWN_MS = 400
 /**
  * The shortest a rotation is allowed to take, in ms.
  *
- * A bounce lands in about 500-600ms. The original four-second floor was there to keep the
- * recovery timestamp behind the failed turn, but the renderer already waits a five-second
- * grace before resuming, so the floor only ever added dead time to every rotation. A short
- * floor still absorbs a same-millisecond resume without holding the panel in "rotating"
- * after the tunnel is up.
+ * A bounce lands in about 500-600ms. The floor exists only to absorb a same-millisecond
+ * resume, so it sits under the bounce itself: the rotation publishes the moment the tunnel is
+ * up, and the renderer's resume clock starts from the engine's own rotation history rather
+ * than from this pad.
  */
-const ROTATE_FLOOR_MS = 1_200
+const ROTATE_FLOOR_MS = 400
 /** Refused addresses outlive a relaunch; the ledger is capped so it cannot grow without end. */
 const BURNED_LIMIT = 64
 /** Refused /64s. This is the provider's free-allowance bucket, so it is the only network ledger. */

@@ -19,17 +19,16 @@ import {
  * renderer starts its own bounded wait immediately, so a slow registration can never leave
  * the session parked behind a dialog or a manual Continue step.
  */
-const ROTATION_WAIT_MS = 400
+const ROTATION_WAIT_MS = 120
 /**
  * How long a resume may wait for the engine to publish a rotation.
  *
- * The old clock ran to `rotateTimeoutMs + 30s` and broke only on a recovery timestamp, which
- * a held exit never stamps: a refused rotation left the session parked on "rotating" for the
- * whole grace period and then sent anyway. The wait now watches the rotation history, which
- * every attempt writes, held or clean, and gives up five seconds after the engine's own
- * rotation budget.
+ * The wait watches the rotation history, which every attempt writes, held or clean, so it
+ * leaves the moment the engine starts the hop. The grace only bounds a rotation that never
+ * lands at all; it sits at a second and a half over the engine's own budget instead of five,
+ * because the engine now publishes the hop in the same tick the tunnel comes up.
  */
-const ROTATION_GRACE_MS = 5_000
+const ROTATION_GRACE_MS = 1_500
 /** Ceiling for a scheduled resume; a daily reset is about eight hours away. */
 const RESUME_CEILING_MS = 24 * 3_600_000
 /** How long the chain rests once its attempts are spent before it re-arms. */
@@ -39,7 +38,7 @@ const RETRY_LATER_MS = 5 * 60_000
  * bounce, so most failures are answered faster by resending than by rebuilding the tunnel.
  * Three cheap resends per rotation turned a twenty-rotation hunt into four.
  */
-const RETRY_QUICK_MS = 1_200
+const RETRY_QUICK_MS = 350
 const ROTATE_EVERY = 4
 const LIMIT_TYPE = /^provider\..*-limit$/
 

@@ -1,0 +1,141 @@
+name: fork-build
+
+# Builds and publishes on this fork itself. Every push to main typechecks the two packages
+# the rotation and the shell live in, packs the Windows installer on a clean runner, and
+# uploads it to a rolling release, so the desktop binary is produced by GitHub rather than
+# by the machine the repo is checked out on. The upstream publish/release workflows are
+# gated to their own repositories and cannot run here.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: fork-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  CI: "1"
+  OPENCODE_CHANNEL: "prod"
+  # The engine package published to npm; the shell version moves on its own.
+  VIPERCODE_CLI_VERSION: "2.2.6"
+  VIPERCODE_UPDATE_REPO: "nogiezxc/vipercode"
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Typecheck the renderer
+        working-directory: packages/app
+        run: bun run typecheck
+      - name: Typecheck the shell
+        working-directory: packages/desktop
+        run: bun run typecheck
+
+  windows:
+    needs: typecheck
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Read the version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "version=$version" | Out-File -Append $env:GITHUB_OUTPUT
+      - name: Build
+        working-directory: packages/desktop
+        run: bun run build
+      - name: Pack the unpacked app
+        working-directory: packages/desktop
+        run: bun run pack
+      - name: Pack the NSIS installer
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path "../../dist/desktop/app").Path
+          $env:OPENCODE_DESKTOP_APP = $app
+          bun run pack
+      - name: Checksums and update manifest
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $setup = Get-ChildItem "dist/desktop/Vipercode-Setup-*.exe" | Select-Object -First 1
+          if (-not $setup) { throw "no installer produced" }
+          $blockmap = Get-Item "$($setup.FullName).blockmap"
+          $feed = Get-Item "dist/desktop/latest.yml"
+          $sha256 = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sha512 = [Convert]::ToBase64String([System.Security.Cryptography.SHA512]::Create().ComputeHash([System.IO.File]::ReadAllBytes($setup.FullName)))
+          $base = "https://github.com/nogiezxc/ViperCode/releases/download/v$version"
+          $notes = (Get-Content "updates/notes/$version.md" -Raw) -replace '^\s*##[^\n]*\n+', ''
+          $doc = [ordered]@{
+            schema = 1
+            app = "Vipercode"
+            channel = "latest"
+            version = $version
+            tag = "v$version"
+            publishedAt = (Get-Date).ToUniversalTime().ToString("o")
+            repo = "nogiezxc/ViperCode"
+            platform = "win32-x64"
+            notes = $notes.Trim()
+            installer = [ordered]@{ name = $setup.Name; size = $setup.Length; sha256 = $sha256; sha512 = $sha512; url = "$base/$($setup.Name)" }
+            blockmap = [ordered]@{ name = $blockmap.Name; size = $blockmap.Length; url = "$base/$($blockmap.Name)" }
+            feed = [ordered]@{ file = $feed.Name; sha512 = $sha512; url = "$base/latest.yml" }
+            verify = [ordered]@{
+              sha256 = "Get-FileHash .\\$($setup.Name) -Algorithm SHA256"
+              sha512 = "Get-FileHash .\\$($setup.Name) -Algorithm SHA512"
+            }
+          }
+          $doc | ConvertTo-Json -Depth 6 | Set-Content "updates/update.json" -Encoding utf8
+          "$sha256  $($setup.Name)" | Set-Content "dist/desktop/SHA256SUMS.txt" -Encoding ascii
+          "setup=$($setup.FullName)" | Out-File -Append $env:GITHUB_OUTPUT
+        id: artifact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vipercode-windows
+          path: |
+            dist/desktop/Vipercode-Setup-*.exe
+            dist/desktop/*.blockmap
+            dist/desktop/latest.yml
+            dist/desktop/SHA256SUMS.txt
+          if-no-files-found: error
+      - name: Publish the rolling release
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $tag = "build-$version"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --target main --title "Vipercode $version (fork build)" --prerelease --notes "Installer built by fork-build for $version."
+          }
+          gh release upload $tag "${{ steps.artifact.outputs.setup }}" "${{ steps.artifact.outputs.setup }}.blockmap" "dist/desktop/latest.yml" "dist/desktop/SHA256SUMS.txt" --clobber
+      - name: Record the installer manifest
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          git config user.name "vipercode-ci"
+          git config user.email "ci@vipercode.dev"
+          git add updates/update.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host "manifest already current"; exit 0 }
+          git commit -m "chore: record the $version installer manifest [skip ci]"
+          git push origin HEAD:main

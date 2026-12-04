@@ -2,6 +2,18 @@
 
 Release notes for OpenCode V2, newest first.
 
+## v2.2.23 — 2026-12-02
+
+### Highlights
+
+- **Rotation is fast again.** The 2.2.22 settle is retired: 400 ms cooldown, 400 ms floor, and the hop publishes the moment the tunnel is up instead of eight seconds later.
+- **Auto-continue fires on the hop.** The resume watches the engine's rotation history at 120 ms instead of sleeping through a five-second grace.
+- **Everything 2.2.18 shipped in the skill catalog is present.** `opencode`, `report`, `code-mode-agents`, and the 416-entry embedded catalog, ranked from the prompt in the `@` picker.
+
+### Builds
+
+- The fork builds itself. `fork-build` typechecks `packages/app` and `packages/desktop` on every push, packs the Windows NSIS installer on a clean runner, publishes it to the `build-<version>` release, and writes the installer hashes into `updates/update.json`.
+
 ## v2.2.17 — 2026-11-30
 
 ### Highlights
