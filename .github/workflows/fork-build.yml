@@ -85,7 +85,7 @@ jobs:
           $sha256 = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           $sha512 = [Convert]::ToBase64String([System.Security.Cryptography.SHA512]::Create().ComputeHash([System.IO.File]::ReadAllBytes($setup.FullName)))
           $base = "https://github.com/nogiezxc/ViperCode/releases/download/v$version"
-          $notes = (Get-Content "updates/notes/$version.md" -Raw) -replace '^\s*##[^\n]*\n+', ''
+          $notes = ((Get-Content "updates/notes/$version.md" -Raw) -replace '^\s*##[^\n]*\n+', '') -replace "\r", ""
           $doc = [ordered]@{
             schema = 1
             app = "Vipercode"
@@ -100,8 +100,8 @@ jobs:
             blockmap = [ordered]@{ name = $blockmap.Name; size = $blockmap.Length; url = "$base/$($blockmap.Name)" }
             feed = [ordered]@{ file = $feed.Name; sha512 = $sha512; url = "$base/latest.yml" }
             verify = [ordered]@{
-              sha256 = "Get-FileHash .\\$($setup.Name) -Algorithm SHA256"
-              sha512 = "Get-FileHash .\\$($setup.Name) -Algorithm SHA512"
+              sha256 = "Get-FileHash .\$($setup.Name) -Algorithm SHA256"
+              sha512 = "Get-FileHash .\$($setup.Name) -Algorithm SHA512"
             }
           }
           $doc | ConvertTo-Json -Depth 6 | Set-Content "updates/update.json" -Encoding utf8
@@ -117,14 +117,16 @@ jobs:
             dist/desktop/latest.yml
             dist/desktop/SHA256SUMS.txt
           if-no-files-found: error
-      - name: Publish the rolling release
+      - name: Publish the release
         shell: pwsh
         run: |
           $version = "${{ steps.version.outputs.version }}"
-          $tag = "build-$version"
+          # The tag is the version: the update manifest points at releases/download/v<version>,
+          # so the assets have to live there for electron-updater to find them.
+          $tag = "v$version"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --target main --title "Vipercode $version (fork build)" --prerelease --notes "Installer built by fork-build for $version."
+            gh release create $tag --target "${{ github.sha }}" --title "Vipercode $version" --notes-file "updates/notes/$version.md"
           }
           gh release upload $tag "${{ steps.artifact.outputs.setup }}" "${{ steps.artifact.outputs.setup }}.blockmap" "dist/desktop/latest.yml" "dist/desktop/SHA256SUMS.txt" --clobber
       - name: Record the installer manifest
