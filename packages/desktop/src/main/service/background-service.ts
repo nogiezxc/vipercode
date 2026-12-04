@@ -92,13 +92,11 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
       version,
       // A fixed port makes a second contender fail to bind and back off; port 0 never collides, so two
       // services could boot against the same database.
-      // `--smol` runs the engine with a tighter GC budget: the sidecar is the largest
-      // resident process in the app, and it is a background server, not a batch job.
-      // It has to sit before the script or the subcommand, so the first token takes it.
+      // The compiled engine parses its own argv and refuses `--smol` ("Unrecognized flag in
+      // command opencode"), so no runtime flag may be prepended here: the sidecar is started
+      // with the command the CLI ships with and the subcommand alone.
       command: [
-        setup.cli.command[0]!,
-        "--smol",
-        ...setup.cli.command.slice(1),
+        ...setup.cli.command,
         "serve",
         "--service",
         ...(setup.isolated
