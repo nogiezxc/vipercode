@@ -35,8 +35,19 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+      # The lockfile is the key: an unchanged lock restores the whole download cache and
+      # skips the registry round trips that dominate a cold install on a shared runner.
+      - name: Cache bun and electron
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --prefer-offline
       - name: Typecheck the renderer
         working-directory: packages/app
         run: bun run typecheck
@@ -53,8 +64,19 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+      # Same cache as the typecheck job, plus the two Electron caches: electron-builder
+      # downloads the Electron binary and NSIS toolchain on every cold run otherwise.
+      - name: Cache bun and electron
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --prefer-offline
       - name: Read the version
         id: version
         shell: pwsh
